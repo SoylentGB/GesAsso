@@ -95,7 +95,11 @@ final class PortalTest extends TestCase {
 		$other      = $this->memberships->get( $this->memberships->apply( array( 'first_name' => 'Bob', 'last_name' => 'Roe', 'type_id' => $this->memberships->types()[0]['id'], 'start_date' => '2028-01-01' ) ) )['person_id'];
 		$this->links->propose( $other, 8 );
 		$this->user = 8;
+		self::assertSame( array( array( 'person_id' => $other, 'expires_on' => '2027-06-22' ) ), $this->links->pending() );
 		$this->expectError( 'asm_account_not_linked', 403, fn() => $this->portal->profile() );
+		$this->user = 9;
+		self::assertSame( array(), $this->links->pending() );
+		$this->user = 8;
 		$this->user = 9;
 		$this->expectError( 'asm_not_found', 404, fn() => $this->links->confirm( $other ) );
 		$this->user = 0;

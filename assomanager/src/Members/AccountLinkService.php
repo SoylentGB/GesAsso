@@ -108,6 +108,20 @@ final class AccountLinkService {
 	}
 
 	/**
+	 * Unexpired proposals addressed to the authenticated account, and nothing else.
+	 *
+	 * @return list<array{person_id:int, expires_on:string}>
+	 */
+	public function pending(): array {
+		$user = $this->access->user();
+		if ( $user <= 0 ) {
+			throw new MembersException( 'rest_not_logged_in', 401 );
+		}
+		$today = ( $this->today )();
+		return array_values( array_filter( $this->people->proposalsForUser( $user ), static fn( array $row ): bool => $row['expires_on'] >= $today ) );
+	}
+
+	/**
 	 * Refuse a missing person or account, a linked person and an account already in use.
 	 *
 	 * @throws MembersException When the link is not possible.

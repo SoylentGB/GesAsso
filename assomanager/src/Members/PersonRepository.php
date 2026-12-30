@@ -83,6 +83,21 @@ final class PersonRepository {
 		return is_array( $row ) ? $row : null;
 	}
 
+	/**
+	 * Proposals addressed to an account.
+	 *
+	 * @param int $user_id Recipient account.
+	 * @return list<array{person_id:int, expires_on:string}>
+	 */
+	public function proposalsForUser( int $user_id ): array {
+		$rows = $this->db->get_results(
+			$this->db->prepare( 'SELECT person_id, expires_on FROM %i WHERE wp_user_id = %d ORDER BY person_id', $this->db->prefix . 'asm_account_links', $user_id ),
+			ARRAY_A
+		);
+		$this->check();
+		return array_map( static fn( array $row ): array => array( 'person_id' => (int) $row['person_id'], 'expires_on' => (string) $row['expires_on'] ), is_array( $rows ) ? $rows : array() );
+	}
+
 	/** Replace the pending proposal of a person. */
 	public function saveProposal( int $person_id, int $user_id, int $proposed_by, string $expires_on ): void {
 		$result = $this->db->query(

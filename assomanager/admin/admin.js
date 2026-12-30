@@ -118,6 +118,30 @@
 		return actions;
 	}
 
+	function accountActions( person ) {
+		const actions = el( 'span' );
+		if ( ! caps.canSettings ) {
+			return actions;
+		}
+		const ask = () => {
+			const id = parseInt( window.prompt( __( 'Identifiant du compte WordPress', 'assomanager' ), '' ), 10 );
+			return id > 0 ? id : null;
+		};
+		actions.appendChild( button( __( 'Proposer une liaison', 'assomanager' ), () => {
+			const id = ask();
+			if ( id ) {
+				run( post( '/members/' + person.id + '/account-link', { action: 'propose', wp_user_id: id } ), __( 'Proposition envoyée : le titulaire du compte doit la confirmer.', 'assomanager' ) );
+			}
+		} ) );
+		actions.appendChild( button( __( 'Lier après vérification d’identité', 'assomanager' ), () => {
+			const id = ask();
+			if ( id && window.confirm( __( 'Confirmez-vous avoir vérifié l’identité du titulaire de ce compte ?', 'assomanager' ) ) ) {
+				run( post( '/members/' + person.id + '/account-link', { action: 'verify', wp_user_id: id, identity_verified: true } ), __( 'Compte lié.', 'assomanager' ) );
+			}
+		} ) );
+		return actions;
+	}
+
 	async function load() {
 		root.replaceChildren();
 		const dashboard = await apiFetch( { path: base + '/dashboard' } );
@@ -148,8 +172,8 @@
 		const people = await apiFetch( { path: base + '/members?per_page=50' } );
 		const p = section( __( 'Personnes', 'assomanager' ) );
 		p.appendChild( table(
-			[ __( 'Nom', 'assomanager' ), __( 'Prénom', 'assomanager' ), __( 'E-mail', 'assomanager' ) ],
-			people.map( ( person ) => [ person.last_name, person.first_name, person.email ] )
+			[ __( 'Nom', 'assomanager' ), __( 'Prénom', 'assomanager' ), __( 'E-mail', 'assomanager' ), __( 'Compte WordPress', 'assomanager' ) ],
+			people.map( ( person ) => [ person.last_name, person.first_name, person.email, accountActions( person ) ] )
 		) );
 
 		if ( caps.canPayments ) {

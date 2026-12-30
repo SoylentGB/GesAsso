@@ -50,6 +50,7 @@ final class AdminPage {
 			'window.assomanagerAdmin = ' . wp_json_encode(
 				array(
 					'canPayments'    => current_user_can( 'asm_manage_payments' ),
+					'canSettings'    => current_user_can( 'asm_manage_settings' ),
 					'canMemberships' => current_user_can( 'asm_manage_memberships' ),
 				)
 			) . ';',

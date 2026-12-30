@@ -39,6 +39,7 @@ final class PortalController {
 		$this->route( '/me/memberships', 'GET', 'memberships', $page );
 		$this->route( '/me/dues', 'GET', 'dues', $page );
 		$this->route( '/me/memberships/renew', 'POST', 'renew' );
+		$this->route( '/me/account-link', 'GET', 'pendingLinks' );
 		$this->route( '/members/(?P<id>\d+)/account-link', 'POST', 'accountLink', $id );
 	}
 
@@ -89,6 +90,11 @@ final class PortalController {
 				return $response;
 			}
 		);
+	}
+
+	/** @return list<array{person_id:int, expires_on:string}>|WP_Error */
+	public function pendingLinks(): array|WP_Error {
+		return $this->guard( fn(): array => $this->links->pending() );
 	}
 
 	/** @return array<string, mixed>|WP_Error */

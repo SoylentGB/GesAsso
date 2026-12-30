@@ -7,8 +7,14 @@
 
 namespace AssoManager\Tests\Database;
 
+use AssoManager\Audit\AuditLogger;
 use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Finance\FinanceRepository;
+use AssoManager\Finance\FinanceService;
+use AssoManager\Members\Access;
+use AssoManager\Members\MembersException;
+use AssoManager\Members\Transaction;
+use AssoManager\Security\AuthorizationServiceInterface;
 use PHPUnit\Framework\TestCase;
 use wpdb;
 
@@ -68,6 +74,49 @@ final class FinanceReportTest extends TestCase {
 		self::assertCount( 3, $transactions );
 		self::assertSame( '2024-01-01', $transactions[0]['transaction_date'] );
 		self::assertSame( '2024-12-31', $transactions[2]['transaction_date'] );
+	}
+
+	public function test_service_requires_finance_permission_and_returns_currency_totals(): void {
+		$actor = 7;
+		$authorization = $this->createMock( AuthorizationServiceInterface::class );
+		$authorization->method( 'can' )->willReturnCallback( static fn( int $user, string $capability ): bool => 7 === $user && 'asm_manage_payments' === $capability );
+		$service = new FinanceService(
+			$this->repository,
+			new Transaction( $this->db ),
+			new Access(
+				$authorization,
+				function () use ( &$actor ): int {
+					return $actor;
+				}
+			),
+			new AuditLogger( $this->db ),
+			static fn(): string => '2026-03-01'
+		);
+
+		$report = $service->annualSummary( 2024 );
+		self::assertSame(
+			array(
+				array( 'currency' => 'EUR', 'income_cents' => 1000, 'expense_cents' => 250, 'net_cents' => 750 ),
+				array( 'currency' => 'USD', 'income_cents' => 500, 'expense_cents' => 0, 'net_cents' => 500 ),
+			),
+			$report['currencies']
+		);
+		self::assertSame( 'Sans catégorie', $report['categories'][0]['category'] );
+
+		try {
+			$service->annualSummary( 2027 );
+			self::fail( 'A future reporting year was accepted.' );
+		} catch ( MembersException $error ) {
+			self::assertSame( 400, $error->status );
+		}
+
+		$actor = 0;
+		try {
+			$service->annualCsv( 2024 );
+			self::fail( 'An unauthenticated reporting request was accepted.' );
+		} catch ( MembersException $error ) {
+			self::assertSame( 401, $error->status );
+		}
 	}
 
 	private function movement( int $account_id, string $direction, int $amount, string $date, ?string $category ): void {

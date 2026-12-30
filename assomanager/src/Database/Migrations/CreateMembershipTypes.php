@@ -1,0 +1,45 @@
+<?php
+/**
+ * Persistent membership type catalogue.
+ *
+ * @package AssoManager
+ */
+
+namespace AssoManager\Database\Migrations;
+
+use AssoManager\Database\MigrationInterface;
+use RuntimeException;
+use wpdb;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Versioned schema changes require direct database access.
+
+final class CreateMembershipTypes implements MigrationInterface {
+	public function __construct( private wpdb $db ) {}
+
+	public function up(): void {
+		$charset = $this->db->get_charset_collate();
+		if ( false === $this->db->query(
+			$this->db->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Charset/collation comes from wpdb.
+				"CREATE TABLE IF NOT EXISTS %i (
+					id bigint unsigned NOT NULL AUTO_INCREMENT,
+					label varchar(191) NOT NULL,
+					default_amount_cents int unsigned NOT NULL,
+					duration_months smallint unsigned NOT NULL,
+					active tinyint unsigned NOT NULL,
+					created_at datetime NOT NULL,
+					updated_at datetime NOT NULL,
+					PRIMARY KEY (id),
+					KEY active (active)
+				) ENGINE=InnoDB {$charset}",
+				$this->db->prefix . 'asm_membership_types'
+			)
+		) ) {
+			throw new RuntimeException( 'Cannot create membership types table.' );
+		}
+	}
+
+	public function down(): void {
+		throw new RuntimeException( 'Membership type removal requires an explicit maintenance procedure.' );
+	}
+}

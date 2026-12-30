@@ -234,6 +234,7 @@ Capacités proposées : `asm_view_members`, `asm_create_members`, `asm_edit_memb
 ### 18.2. Licence et expiration
 
 - Licence : identifiant, clé/jeton, statut, début, expiration, domaine, activation et offre
+- Une licence Premium autorise une seule activation WordPress à la fois, y compris les environnements de test ; la désactiver avant de la transférer vers une autre installation. Elle ne limite pas le Core gratuit.
 - À expiration : FREE actif, données conservées, fonctions Premium limitées selon politique documentée, export maintenu
 - Les écritures existantes restent consultables dans des conditions à fixer
 - Le renouvellement rétablit les fonctions
@@ -244,7 +245,7 @@ Infrastructure commerciale distincte : site, abonnements, paiements, facturation
 
 Préfixe REST proposé : `/wp-json/assomanager/v1/`. Endpoints : `/members`, `/memberships`, `/dues`, `/payments`, `/transactions`, `/accounting/entries`, `/events` et `/documents`.
 
-Définir méthodes, schémas, validation, authentification, autorisation, erreurs, pagination et journalisation. Étudier Stripe, PayPal, HelloAsso, SMTP, newsletters, WooCommerce et stockage externe.
+Définir méthodes, schémas, validation, authentification, autorisation, erreurs, pagination et journalisation. HelloAsso est le premier prestataire de paiement en ligne à étudier pour Premium après le MVP ; Stripe, PayPal, SMTP, newsletters, WooCommerce et stockage externe restent des intégrations ultérieures à étudier.
 
 Webhooks : création d'adhérent, validation, paiement, expiration, inscription et validation documentaire. Signature, anti-rejeu et idempotence obligatoires.
 
@@ -354,19 +355,21 @@ Texte à copier dans l'IA de développement :
 >
 > **LIVRABLE INITIAL** : architecture technique détaillée du Core avec arborescence, namespaces, classes, interfaces, services, repositories, système de modules, permissions, migrations, REST, événements et tests. Ne pas générer le code complet avant validation.
 
-## 27. Points à arbitrer
+## 27. Arbitrages produit
 
-| Sujet | Proposition / statut |
+| Sujet | Décision |
 |---|---|
-| Nom | AssoManager (provisoire) |
+| Nom | **AssoManager** est le nom du produit ; GesAsso reste le nom du dépôt. La disponibilité du nom doit être vérifiée avant commercialisation. |
 | Public, installation, interface, abonnement, comptabilité | Validés |
-| Core + extension Premium | Recommandé |
-| Distribution FREE sur WordPress.org | À confirmer |
-| Paiement prioritaire | HelloAsso ou Stripe, à étudier |
-| Licence | Une activation par installation, à confirmer |
+| Core + extension Premium | Core autonome et extension Premium séparée (voir [ADR 0013](adr/0013-premium-independant.md) et [ADR 0016](adr/0016-core-autonome.md)). |
+| Distribution FREE sur WordPress.org | Publication du plugin gratuit visée sur WordPress.org, sous réserve d'acceptation et de respect de ses règles ; Premium est distribué séparément. |
+| Paiement prioritaire | HelloAsso en premier pour les associations françaises, sous réserve de faisabilité et d'accès à son API ; Stripe ensuite. Le MVP conserve les paiements manuels et n'attend aucune de ces intégrations. |
+| Licence Premium | Une activation à la fois par licence et par installation WordPress ; une autre installation, même de test, nécessite une autre licence ou le transfert de l'activation. |
 | Hébergement | Chez l'association, recommandé |
-| Multisite WordPress | Non prioritaire, à confirmer |
-| Application mobile | PWA ultérieure, proposée |
+| Multisite WordPress | Hors périmètre et non pris en charge pour la première version, que l'activation soit réseau ou sur un site ; réévaluation ultérieure. Ne pas annoncer sa compatibilité sans conception et tests dédiés. |
+| Application mobile | Pas de PWA dans le MVP ; envisager une PWA ultérieurement après spécification, sans échéance engagée. |
+
+La licence Premium concerne l'activation du produit, distincte de la licence du code. Les modalités techniques d'activation, de transfert et de récupération restent à spécifier avant la phase 9. L'intégration HelloAsso concerne les paiements des associations, non la facturation des abonnements Premium.
 
 ## 28. Conclusion et évolutions de V1 à V2
 

@@ -22,6 +22,17 @@ final class AuditLogger {
 		'permission.grant_attempt'  => array( 'user', 'grant_attempt' ),
 		'permission.deny_attempt'   => array( 'user', 'deny_attempt' ),
 		'file.download_attempt'     => array( 'file', 'download_attempt' ),
+		'person.create'             => array( 'person', 'create' ),
+		'person.update'             => array( 'person', 'update' ),
+		'person.import'             => array( 'person', 'import' ),
+		'person.export'             => array( 'person', 'export' ),
+		'membership_type.create'    => array( 'membership_type', 'create' ),
+		'membership_type.update'    => array( 'membership_type', 'update' ),
+		'membership.apply'          => array( 'membership', 'apply' ),
+		'membership.attach_person'  => array( 'membership', 'attach_person' ),
+		'membership.accept'         => array( 'membership', 'accept' ),
+		'membership.refuse'         => array( 'membership', 'refuse' ),
+		'membership.cancel'         => array( 'membership', 'cancel' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

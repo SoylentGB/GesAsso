@@ -14,6 +14,7 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Database\Migrations\CreateMembershipTables;
 use AssoManager\Events\DatabaseEventConsumptionStore;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
@@ -22,6 +23,12 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
+use AssoManager\Members\Access;
+use AssoManager\Members\MembershipRepository;
+use AssoManager\Members\MembershipService;
+use AssoManager\Members\PersonRepository;
+use AssoManager\Members\PersonService;
+use AssoManager\Members\Transaction;
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -39,7 +46,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010003_CreateAuditLogs';
+	public const SCHEMA_VERSION = '202701010004_CreateMembershipTables';
 
 	/**
 	 * Register Core service factories.
@@ -135,6 +142,30 @@ final class ServiceProvider {
 			}
 		);
 		$container->set(
+			PersonService::class,
+			static function ( ContainerInterface $container ): PersonService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid member service configuration.' );
+				}
+				return new PersonService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			MembershipService::class,
+			static function ( ContainerInterface $container ): MembershipService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid membership service configuration.' );
+				}
+				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
 			MigrationManager::class,
 			static function (): MigrationManager {
 				global $wpdb;
@@ -144,6 +175,7 @@ final class ServiceProvider {
 						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
 						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
+						'202701010004_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
 					)
 				);
 			}

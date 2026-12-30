@@ -13,11 +13,14 @@ use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
+use AssoManager\Members\MembershipService;
+use AssoManager\Members\PersonService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
+use AssoManager\Rest\MembersController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -98,6 +101,12 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
+		$people      = $container->get( PersonService::class );
+		$memberships = $container->get( MembershipService::class );
+		if ( ! $people instanceof PersonService || ! $memberships instanceof MembershipService ) {
+			throw new LogicException( 'Invalid member service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembersController( $people, $memberships, $authorization ), 'register' ) );
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

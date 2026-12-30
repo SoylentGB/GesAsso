@@ -26,7 +26,9 @@ namespace {
 		class WP_REST_Response {
 			public array $headers = array();
 			public function __construct( public mixed $data ) {}
+			public int $status = 200;
 			public function header( string $name, string $value ): void { $this->headers[ $name ] = $value; }
+			public function set_status( int $status ): void { $this->status = $status; }
 		}
 	}
 }

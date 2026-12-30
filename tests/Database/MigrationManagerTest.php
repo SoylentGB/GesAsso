@@ -42,7 +42,7 @@ final class MigrationManagerTest extends TestCase {
 
 	/** Remove only this test's tables. */
 	protected function tearDown(): void {
-		foreach ( array( 'asm_modules', 'asm_event_consumptions', 'asm_audit_logs', 'asm_migrations', 'partial_ddl' ) as $suffix ) {
+		foreach ( array( 'asm_modules', 'asm_event_consumptions', 'asm_audit_logs', 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_migrations', 'partial_ddl' ) as $suffix ) {
 			$this->db->query( $this->db->prepare( 'DROP TABLE IF EXISTS %i', $this->db->prefix . $suffix ) );
 		}
 		$this->db->close();
@@ -300,7 +300,7 @@ final class MigrationManagerTest extends TestCase {
 			$manager = $container->get( MigrationManager::class );
 			self::assertInstanceOf( MigrationManager::class, $manager );
 			$manager->migrate();
-			self::assertSame( array( 'applied', 'applied', 'applied' ), $this->column( 'status' ) );
+			self::assertSame( array( 'applied', 'applied', 'applied', 'applied' ), $this->column( 'status' ) );
 		} finally {
 			$wpdb = $previous;
 		}

@@ -12,12 +12,12 @@ use wpdb;
 
 require_once dirname( __DIR__ ) . '/assomanager/vendor/autoload.php';
 
-$wordpress = getenv( 'ASM_TEST_WORDPRESS' );
-if ( false === $wordpress || ! is_file( $wordpress . '/wp-includes/class-wpdb.php' ) || ! getenv( 'ASM_TEST_DB_NAME' ) ) {
+$asm_wordpress = getenv( 'ASM_TEST_WORDPRESS' );
+if ( false === $asm_wordpress || ! is_file( $asm_wordpress . '/wp-includes/class-wpdb.php' ) || ! getenv( 'ASM_TEST_DB_NAME' ) ) {
 	throw new RuntimeException( 'Set ASM_TEST_WORDPRESS to WordPress sources and ASM_TEST_DB_NAME to a dedicated test database.' );
 }
 
-define( 'ABSPATH', rtrim( $wordpress, '/' ) . '/' );
+define( 'ABSPATH', rtrim( $asm_wordpress, '/' ) . '/' );
 define( 'WPINC', 'wp-includes' );
 define( 'WP_DEBUG', false );
 define( 'DB_CHARSET', 'utf8mb4' );

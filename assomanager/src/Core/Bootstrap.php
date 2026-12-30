@@ -30,7 +30,7 @@ final class Bootstrap {
 			return;
 		}
 		// Activation or an administrator performs upgrades, never visitor traffic.
-		if ( ServiceProvider::SCHEMA_VERSION !== get_option( 'asm_schema_version' ) && ! is_admin() ) {
+		if ( ServiceProvider::SCHEMA_VERSION !== get_option( 'asm_schema_version' ) && ( ! is_admin() || ! current_user_can( 'activate_plugins' ) ) ) {
 			return;
 		}
 		try {

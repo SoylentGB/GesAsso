@@ -44,7 +44,8 @@ y compris l'activation réseau, n'est pas pris en charge.
 
 Le Core crée les tables préfixées `asm_migrations` et `asm_modules` à
 l’activation, puis applique les évolutions lors du prochain accès à
-l’administration. L’option `asm_schema_version` évite toute migration lorsque
+l’administration par un utilisateur autorisé à activer les extensions.
+L’option `asm_schema_version` évite toute migration lorsque
 le schéma est à jour ; les visites publiques ne déclenchent pas de mise à jour.
 Aucune tâche n’est planifiée. Activation,
 désactivation et désinstallation ne suppriment aucune donnée ni aucun réglage ;

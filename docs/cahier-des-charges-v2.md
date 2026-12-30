@@ -256,11 +256,36 @@ Webhooks : création d'adhérent, validation, paiement, expiration, inscription 
 
 ## 21. Exigences non fonctionnelles
 
-- **Compatibilité** : matrice WordPress/PHP/MySQL à fixer avant implémentation
+- **Compatibilité** : matrice WordPress/PHP/MySQL-MariaDB définie au §21.1 ci-dessous
 - **Performance** : pagination, index, lazy loading, asynchrone, cache et imports par lots
 - **Accessibilité** : viser WCAG 2.2 AA
 - **Langue** : français initial, internationalisation WordPress
 - **Maintenabilité** : standards, tests, documentation, versionnement, migrations et publications
+
+### 21.1. Matrice de compatibilité
+
+Décision du 30 décembre 2026, applicable au Core et au Premium dès leur première implémentation. Ces versions sont les cibles de développement ; aucune compatibilité testée n'est revendiquée avant l'exécution des tests.
+
+| Composant | Minimum requis | Branches ciblées | Recommandation de production |
+|---|---|---|---|
+| WordPress | 7.0 | 7.0.x, 7.1.x | 7.1.x |
+| PHP | 8.3 | 8.3.x, 8.4.x, 8.5.x | 8.5.x |
+| MySQL | 8.4 | 8.4.x (LTS) | 8.4.x |
+| MariaDB (alternative à MySQL) | 10.11 | 10.11.x (LTS) | 10.11.x |
+
+Utiliser le dernier correctif disponible de chaque branche. Les minima ne constituent pas une promesse de compatibilité avec toutes les versions supérieures : seules les branches listées sont ciblées. MySQL et MariaDB sont deux alternatives, pas deux dépendances cumulatives. Ce socle privilégie des versions maintenues plutôt que les minima historiques de WordPress.
+
+Prérequis complémentaires : PHP 64 bits (montants entiers), extension `mysqli`, tables métier InnoDB, encodage `utf8mb4` et accès HTTPS. Le schéma et les requêtes doivent fonctionner sur les deux moteurs, sans dépendance à leurs fonctionnalités exclusives.
+
+**Validation à mettre en place avec le Core :**
+
+- Tester le produit cartésien WordPress {7.0.x, 7.1.x} × PHP {8.3.x, 8.4.x, 8.5.x} × base {MySQL 8.4.x, MariaDB 10.11.x}, soit 12 combinaisons utilisant les derniers correctifs.
+- Couvrir sur chaque combinaison l'installation vierge, l'activation idempotente, les migrations et leur reprise, les opérations de persistance et les tests critiques du §23.
+- Déclarer `Requires at least: 7.0` et `Requires PHP: 8.3` dans les métadonnées des plugins ; aligner Composer et la CI sur cette matrice lors de leur création. Contrôler les prérequis, y compris le moteur et sa version, avant toute création de table ou migration ; en cas d'incompatibilité, arrêter l'opération avec un message explicite, sans altérer les données.
+
+**Maintenance :** réexaminer la matrice avant chaque publication et à chaque fin de support de sécurité d'une branche. Toute nouvelle branche WordPress, PHP ou base nécessite une mise à jour explicite de cette section et des tests avant d'être annoncée compatible. Tout relèvement d'un minimum est annoncé dans les notes de version avec une procédure de mise à niveau ; aucune branche en fin de support de sécurité ne reste recommandée.
+
+Références : [compatibilité serveur WordPress 7.1](https://make.wordpress.org/hosting/handbook/compatibility/version/7-1/), [compatibilité WordPress/PHP](https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/), [support des versions PHP](https://www.php.net/supported-versions.php).
 
 ## 22. MVP : première version exploitable
 

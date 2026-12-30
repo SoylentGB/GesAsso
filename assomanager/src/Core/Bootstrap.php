@@ -7,8 +7,12 @@
 
 namespace AssoManager\Core;
 
+use AssoManager\Database\MigrationLockException;
+use AssoManager\Database\MigrationManager;
 use AssoManager\Modules\ModuleManager;
 use LogicException;
+use RuntimeException;
+use Throwable;
 
 /**
  * Entry point for Core services.
@@ -25,6 +29,29 @@ final class Bootstrap {
 		if ( self::$booted ) {
 			return;
 		}
+		// Activation or an administrator performs upgrades, never visitor traffic.
+		if ( ServiceProvider::SCHEMA_VERSION !== get_option( 'asm_schema_version' ) && ! is_admin() ) {
+			return;
+		}
+		try {
+			self::migrate();
+		} catch ( MigrationLockException $error ) {
+			add_action(
+				'admin_notices',
+				static function (): void {
+					echo '<div class="notice notice-info"><p>' . esc_html__( 'Une mise à jour de la base AssoManager est en cours. Veuillez réessayer dans quelques instants.', 'assomanager' ) . '</p></div>';
+				}
+			);
+			return;
+		} catch ( Throwable $error ) {
+			add_action(
+				'admin_notices',
+				static function (): void {
+					echo '<div class="notice notice-error"><p>' . esc_html__( 'La mise à jour de la base AssoManager est interrompue. Consultez asm_migrations et réessayez après vérification ; les modules ne sont pas démarrés.', 'assomanager' ) . '</p></div>';
+				}
+			);
+			return;
+		}
 		$container = new Container();
 		$provider  = new ServiceProvider();
 		$provider->register( $container );
@@ -34,5 +61,27 @@ final class Bootstrap {
 		}
 		$manager->boot();
 		self::$booted = true;
+	}
+
+	/**
+	 * Install or upgrade the database before any module accesses its state.
+	 *
+	 * @return void
+	 */
+	public static function migrate(): void {
+		if ( ServiceProvider::SCHEMA_VERSION === get_option( 'asm_schema_version' ) ) {
+			return;
+		}
+		$container = new Container();
+		$provider  = new ServiceProvider();
+		$provider->register( $container );
+		$migrations = $container->get( MigrationManager::class );
+		if ( ! $migrations instanceof MigrationManager ) {
+			throw new LogicException( 'Invalid migration manager configuration.' );
+		}
+		$migrations->migrate();
+		if ( ! update_option( 'asm_schema_version', ServiceProvider::SCHEMA_VERSION, false ) && ServiceProvider::SCHEMA_VERSION !== get_option( 'asm_schema_version' ) ) {
+			throw new RuntimeException( 'Cannot save the database schema version.' );
+		}
 	}
 }

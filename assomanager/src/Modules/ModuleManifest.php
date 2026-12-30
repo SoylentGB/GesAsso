@@ -40,7 +40,7 @@ final class ModuleManifest {
 			}
 		}
 		/** @var array{id: string, name: string, description: string, version: string, required_core: string, edition: string, class: string, dependencies?: mixed, capabilities?: mixed, default_enabled?: mixed} $data */
-		if ( ! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $data['id'] ) || basename( dirname( $path ) ) !== $data['id'] ) {
+		if ( strlen( $data['id'] ) > 191 || ! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $data['id'] ) || basename( dirname( $path ) ) !== $data['id'] ) {
 			throw new InvalidArgumentException( "Invalid module id in manifest: {$path}" );
 		}
 		foreach ( array( 'version', 'required_core' ) as $field ) {

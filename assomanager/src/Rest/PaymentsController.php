@@ -40,7 +40,7 @@ final class PaymentsController {
 		$this->route( '/dues/(?P<id>\d+)', 'GET', 'getDue', 'asm_manage_payments', $id );
 		$this->route( '/dues/(?P<id>\d+)/payments', 'POST', 'recordPayment', 'asm_manage_payments', $id );
 		$this->route( '/payments/(?P<id>\d+)/refund', 'POST', 'refund', 'asm_manage_payments', $id );
-		$this->route( '/payments/(?P<id>\d+)/receipt', 'GET', 'receipt', 'asm_manage_payments', $id );
+		$this->route( '/payments/(?P<id>\d+)/receipt', 'GET', 'receipt', null, $id );
 	}
 
 	/**

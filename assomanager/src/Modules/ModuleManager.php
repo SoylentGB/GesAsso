@@ -27,6 +27,12 @@ final class ModuleManager {
 		$this->fundamental = $fundamental;
 	}
 
+	/**
+	 * Resolve the effective enabled state.
+	 *
+	 * @param string $id Module identifier.
+	 * @return bool
+	 */
 	public function isEnabled( string $id ): bool {
 		$manifest = $this->registry->getManifest( $id );
 		return in_array( $id, $this->fundamental, true ) || ( $this->states->get( $id ) ?? $manifest->isDefaultEnabled() );

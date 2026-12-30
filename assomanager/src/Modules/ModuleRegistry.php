@@ -61,6 +61,12 @@ final class ModuleRegistry {
 		return $this->manifests;
 	}
 
+	/**
+	 * Find a validated manifest.
+	 *
+	 * @param string $id Module identifier.
+	 * @return ModuleManifest
+	 */
 	public function getManifest( string $id ): ModuleManifest {
 		if ( ! isset( $this->manifests[ $id ] ) ) {
 			throw new InvalidArgumentException( "Unknown module: {$id}" );
@@ -68,6 +74,12 @@ final class ModuleRegistry {
 		return $this->manifests[ $id ];
 	}
 
+	/**
+	 * Find a module instance.
+	 *
+	 * @param string $id Module identifier.
+	 * @return ModuleInterface
+	 */
 	public function getModule( string $id ): ModuleInterface {
 		$this->getManifest( $id );
 		return $this->modules[ $id ];

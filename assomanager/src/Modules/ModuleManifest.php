@@ -26,18 +26,20 @@ final class ModuleManifest {
 			throw new InvalidArgumentException( "Cannot read module manifest: {$path}" );
 		}
 		try {
-			$data = json_decode( $json, true, 512, JSON_THROW_ON_ERROR );
+			$decoded = json_decode( $json, false, 512, JSON_THROW_ON_ERROR );
 		} catch ( JsonException $e ) {
 			throw new InvalidArgumentException( "Invalid module manifest JSON: {$path}", 0, $e );
 		}
-		if ( ! is_array( $data ) || array_is_list( $data ) ) {
+		if ( ! is_object( $decoded ) ) {
 			throw new InvalidArgumentException( "Module manifest must be an object: {$path}" );
 		}
+		$data = get_object_vars( $decoded );
 		foreach ( array( 'id', 'name', 'description', 'version', 'required_core', 'edition', 'class' ) as $field ) {
 			if ( ! isset( $data[ $field ] ) || ! is_string( $data[ $field ] ) || '' === trim( $data[ $field ] ) ) {
 				throw new InvalidArgumentException( "Invalid {$field} in module manifest: {$path}" );
 			}
 		}
+		/** @var array{id: string, name: string, description: string, version: string, required_core: string, edition: string, class: string, dependencies?: mixed, capabilities?: mixed, default_enabled?: mixed} $data */
 		if ( ! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $data['id'] ) || basename( dirname( $path ) ) !== $data['id'] ) {
 			throw new InvalidArgumentException( "Invalid module id in manifest: {$path}" );
 		}
@@ -64,17 +66,21 @@ final class ModuleManifest {
 				$seen[] = $value;
 			}
 		}
+		/** @var array{id: string, name: string, description: string, version: string, required_core: string, dependencies: list<string>, edition: string, default_enabled: bool, capabilities: list<string>, class: string} $data */
 		$this->data = $data;
 	}
 
+	/** @return string Stable module identifier. */
 	public function getId(): string {
 		return $this->data['id'];
 	}
 
+	/** @return string Module version. */
 	public function getVersion(): string {
 		return $this->data['version'];
 	}
 
+	/** @return string Fully qualified module class. */
 	public function getClass(): string {
 		return $this->data['class'];
 	}
@@ -84,6 +90,7 @@ final class ModuleManifest {
 		return $this->data['dependencies'];
 	}
 
+	/** @return bool Default enabled state. */
 	public function isDefaultEnabled(): bool {
 		return $this->data['default_enabled'];
 	}

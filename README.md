@@ -20,6 +20,8 @@ npm ci --ignore-scripts
 composer validate --strict
 composer check
 npm run lint:js
+npm run test:js
+npm run build
 composer audit --locked
 npm audit
 ```
@@ -275,10 +277,11 @@ d'audit bloque le téléchargement.
 ### Types d'adhésion
 
 Sous `/wp-json/assomanager/v1`, `GET /membership-types` exige
-`asm_view_members` ; `POST /membership-types` et
-`PATCH /membership-types/{id}` exigent `asm_manage_memberships`. Le corps JSON
-contient `label` (1 à 191 caractères), `default_amount_cents` (entier de 0 à
-2 147 483 647), `duration_months` (entier de 1 à 65 535) et `active`
+`asm_manage_settings`, `asm_manage_memberships` ou `asm_view_members` ;
+`POST /membership-types` et `PATCH /membership-types/{id}` exigent
+`asm_manage_settings` ou `asm_manage_memberships`. Le corps JSON contient
+`label` (1 à 191 caractères), `default_amount_cents` (entier de 0 à
+100 000 000), `duration_months` (entier de 1 à 120) et `active`
 (booléen, vrai par défaut à la création). Les trois premiers champs sont
 obligatoires à la création ; la modification est partielle. Désactiver un type
 le conserve dans la liste administrative. Les tentatives de création et de
@@ -341,6 +344,24 @@ reste nécessaire pour fiabiliser les flux financiers critiques.
 Les reçus sont conservés à la désactivation ; leur purge autoriserait une nouvelle
 exécution et exige donc une politique de maintenance explicite.
 
+### Administration React
+
+Le menu **AssoManager** (`assomanager/src/Admin/AdminMenu.php`, capacité
+`asm_manage_settings`) regroupe : Tableau de bord, Assistant d'installation,
+Association, Types d'adhésion, Modules, Utilisateurs et permissions, Paramètres, Outils
+et État du système. Chaque page monte l'application React de
+`assomanager/assets/src/` avec les composants `@wordpress/components`, `apiFetch`
+(cookie et nonce REST) et les routes `assomanager/v1`. Le bundle
+(`assomanager/assets/build/`, non versionné) doit être construit par `npm run build`
+avant de tester ou de distribuer le plugin ; sans lui, les pages affichent seulement
+leur titre.
+
+Le menu Utilisateurs et permissions et l'étape « Responsables » de l'assistant sont
+en lecture seule (droits du compte courant) : aucune API d'attribution des droits n'existe
+encore. L'assistant enregistre chaque étape (identité, coordonnées, exercice et
+politique de renouvellement, types d'adhésion, modules) puis pose
+`installation.completed`, refusé par l'API si le nom ou le courriel manque.
+
 ### Standards de code
 
 - **PHP :** [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/),
@@ -383,7 +404,9 @@ unitaires, d'intégration et de sécurité avec chaque fonctionnalité, puis les
 parcours E2E critiques selon l'[ADR tests](docs/adr/0012-strategie-tests.md).
 La suite PHPUnit de migrations s’exécute aussi en CI sur MySQL 8.4 et MariaDB
 10.11 avec PHP 8.3 et la couche base de données WordPress 7.0.
-Les suites Jest/Playwright et le build `@wordpress/scripts` restent à configurer.
+Le bundle d'administration est construit par `npm run build` (webpack et
+`@wordpress/dependency-extraction-webpack-plugin`) et sa logique pure est testée par
+`npm run test:js`. Les suites Playwright restent à configurer.
 La matrice WordPress × PHP × MySQL/MariaDB du cahier des charges reste obligatoire
 pour les futurs tests d'intégration ; ce workflow ne prétend pas encore la couvrir.
 Voir la [définition de « terminé »](docs/plan-de-developpement.md#9-définition-de--terminé-).

@@ -1,6 +1,6 @@
 <?php
 /**
- * Persistent membership type catalogue.
+ * Membership type table.
  *
  * @package AssoManager
  */
@@ -14,17 +14,25 @@ use wpdb;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Versioned schema changes require direct database access.
 
 final class CreateMembershipTypes implements MigrationInterface {
-	public function __construct( private wpdb $db ) {}
+	/** @param wpdb $db WordPress database connection. */
+	public function __construct( private wpdb $db ) {
+	}
 
+	/**
+	 * Create the table without discarding existing types.
+	 *
+	 * @return void
+	 * @throws RuntimeException When the table cannot be created.
+	 */
 	public function up(): void {
 		$charset = $this->db->get_charset_collate();
 		if ( false === $this->db->query(
 			$this->db->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Charset/collation comes from wpdb.
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Charset/collation comes exclusively from wpdb.
 				"CREATE TABLE IF NOT EXISTS %i (
 					id bigint unsigned NOT NULL AUTO_INCREMENT,
 					label varchar(191) NOT NULL,
-					default_amount_cents int unsigned NOT NULL,
+					default_amount_cents bigint unsigned NOT NULL,
 					duration_months smallint unsigned NOT NULL,
 					active tinyint unsigned NOT NULL,
 					created_at datetime NOT NULL,
@@ -39,6 +47,12 @@ final class CreateMembershipTypes implements MigrationInterface {
 		}
 	}
 
+	/**
+	 * Preserve membership history on rollback.
+	 *
+	 * @return void
+	 * @throws RuntimeException Always.
+	 */
 	public function down(): void {
 		throw new RuntimeException( 'Membership type removal requires an explicit maintenance procedure.' );
 	}

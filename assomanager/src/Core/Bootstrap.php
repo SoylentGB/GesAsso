@@ -7,13 +7,14 @@
 
 namespace AssoManager\Core;
 
-use AssoManager\Audit\AuditLogger;
+use AssoManager\Admin\AdminMenu;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -100,12 +101,14 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
-		global $wpdb;
-		$audit = $container->get( AuditLogger::class );
-		if ( ! $audit instanceof AuditLogger ) {
-			throw new LogicException( 'Invalid audit service configuration.' );
+		$types = $container->get( MembershipTypeService::class );
+		if ( ! $types instanceof MembershipTypeService ) {
+			throw new LogicException( 'Invalid membership type service configuration.' );
 		}
-		add_action( 'rest_api_init', array( new MembershipTypeController( $wpdb, $audit ), 'register' ) );
+		add_action( 'rest_api_init', array( new MembershipTypeController( $types ), 'register' ) );
+		if ( is_admin() ) {
+			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
+		}
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

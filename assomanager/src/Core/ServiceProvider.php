@@ -23,6 +23,8 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
+use AssoManager\Memberships\DatabaseMembershipTypeRepository;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -133,6 +135,17 @@ final class ServiceProvider {
 					throw new LogicException( 'Invalid audit service configuration.' );
 				}
 				return new SettingsManager( new SettingsRepository(), new SettingsValidator(), $audit );
+			}
+		);
+		$container->set(
+			MembershipTypeService::class,
+			static function ( ContainerInterface $container ): MembershipTypeService {
+				global $wpdb;
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid audit service configuration.' );
+				}
+				return new MembershipTypeService( new DatabaseMembershipTypeRepository( $wpdb ), $audit );
 			}
 		);
 		$container->set(

@@ -19,5 +19,8 @@
 		<testsuite name="REST">
 			<directory>tests/Rest</directory>
 		</testsuite>
+		<testsuite name="Memberships">
+			<directory>tests/Memberships</directory>
+		</testsuite>
 	</testsuites>
 </phpunit>

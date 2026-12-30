@@ -162,6 +162,21 @@ namespace AssoManager\Tests\Rest {
 			self::assertSame( $updated, $this->controller->getSettings() );
 		}
 
+		public function test_installation_cannot_complete_without_name_and_email(): void {
+			$request = new WP_REST_Request( array(), '{"installation.completed":true}' );
+			self::assertSame( 400, $this->controller->updateSettings( $request )->get_error_data()['status'] );
+			self::assertSame( array(), SettingsTestState::$options );
+			$request = new WP_REST_Request( array(), '{"association.name":"Test","installation.completed":true}' );
+			self::assertSame( 400, $this->controller->updateSettings( $request )->get_error_data()['status'] );
+			$request = new WP_REST_Request( array(), '{"association.name":"Test","association.email":"contact@example.org","installation.completed":true}' );
+			self::assertTrue( $this->controller->updateSettings( $request )['installation.completed'] );
+		}
+
+		public function test_fiscal_year_start_must_be_a_real_day(): void {
+			self::assertSame( 400, $this->controller->updateSettings( new WP_REST_Request( array(), '{"general.fiscal_year_start":"02-30"}' ) )->get_error_data()['status'] );
+			self::assertSame( '02-29', $this->controller->updateSettings( new WP_REST_Request( array(), '{"general.fiscal_year_start":"02-29"}' ) )['general.fiscal_year_start'] );
+		}
+
 		public function test_current_user_and_effective_permissions(): void {
 			self::assertSame( array( 'id' => 7, 'display_name' => 'Member' ), $this->controller->me() );
 			$permissions = $this->controller->permissions()['permissions'];

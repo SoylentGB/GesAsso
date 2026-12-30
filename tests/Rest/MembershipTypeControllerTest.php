@@ -12,6 +12,8 @@ require_once __DIR__ . '/CoreControllerTest.php';
 use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Memberships\DatabaseMembershipTypeRepository;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Rest\MembershipTypeController;
 use AssoManager\Rest\RestTestState;
 use PHPUnit\Framework\TestCase;
@@ -31,7 +33,8 @@ final class MembershipTypeControllerTest extends TestCase {
 		( new CreateMembershipTypes( $this->db ) )->up();
 		( new CreateMembershipTypes( $this->db ) )->up();
 		( new CreateAuditLogs( $this->db ) )->up();
-		$this->controller = new MembershipTypeController( $this->db, new AuditLogger( $this->db ) );
+		$types            = new MembershipTypeService( new DatabaseMembershipTypeRepository( $this->db ), new AuditLogger( $this->db ) );
+		$this->controller = new MembershipTypeController( $types );
 		RestTestState::$user = 7;
 		RestTestState::$admin = false;
 		RestTestState::$capabilities = array( 'asm_view_members', 'asm_manage_memberships' );
@@ -55,7 +58,12 @@ final class MembershipTypeControllerTest extends TestCase {
 		RestTestState::$capabilities = array( 'asm_view_members' );
 		self::assertSame( 403, $this->controller->create( new WP_REST_Request() )->get_error_data()['status'] );
 		RestTestState::$capabilities = array( 'asm_manage_memberships' );
-		self::assertSame( 403, $this->controller->listing( new WP_REST_Request() )->get_error_data()['status'] );
+		self::assertSame( '0', $this->controller->listing( new WP_REST_Request() )->headers['X-WP-Total'] );
+		RestTestState::$capabilities = array( 'asm_manage_settings' );
+		self::assertSame( '0', $this->controller->listing( new WP_REST_Request() )->headers['X-WP-Total'] );
+		self::assertSame( 403, $this->controller->create( new WP_REST_Request( array(), '{"label":"X","default_amount_cents":0,"duration_months":1}' ) )->get_error_data()['status'] );
+		RestTestState::$capabilities = array( 'asm_manage_settings' );
+		self::assertSame( 201, $this->controller->create( new WP_REST_Request( array(), '{"label":"X","default_amount_cents":0,"duration_months":1}' ) )->status );
 	}
 
 	public function test_create_update_deactivate_and_paginate(): void {
@@ -85,9 +93,11 @@ final class MembershipTypeControllerTest extends TestCase {
 	public function test_invalid_inputs_are_rejected_without_writes(): void {
 		foreach ( array(
 			'[]', '{}', '{"label":"X","default_amount_cents":-1,"duration_months":1}',
+			'{"label":"X","default_amount_cents":100000001,"duration_months":1}',
 			'{"label":" ","default_amount_cents":0,"duration_months":1}',
 			'{"label":"X","default_amount_cents":"0","duration_months":1}',
 			'{"label":"X","default_amount_cents":0,"duration_months":0}',
+			'{"label":"X","default_amount_cents":0,"duration_months":121}',
 			'{"label":"X","default_amount_cents":0,"duration_months":1,"active":1}',
 			'{"label":"X","default_amount_cents":0,"duration_months":1,"unexpected":true}',
 		) as $body ) {

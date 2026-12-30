@@ -61,6 +61,15 @@ if ( ! function_exists( 'assomanager_prerequisite_error' ) ) {
 		if ( $error ) {
 			wp_die( esc_html( $error ) );
 		}
+
+		require_once __DIR__ . '/vendor/autoload.php';
+		try {
+			\AssoManager\Core\Bootstrap::migrate();
+		} catch ( \AssoManager\Database\MigrationLockException $error ) {
+			wp_die( esc_html__( 'Une mise à jour de la base AssoManager est déjà en cours. Veuillez réessayer dans quelques instants.', 'assomanager' ) );
+		} catch ( \Throwable $error ) {
+			wp_die( esc_html__( 'Impossible de préparer la base AssoManager. Vérifiez la connexion, les droits SQL et asm_migrations avant de réessayer.', 'assomanager' ) );
+		}
 	}
 
 	/**

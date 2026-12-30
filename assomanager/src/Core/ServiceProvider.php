@@ -8,7 +8,9 @@
 namespace AssoManager\Core;
 
 use AssoManager\Core\Contracts\ContainerInterface;
-use AssoManager\Modules\MemoryModuleStateStore;
+use AssoManager\Database\MigrationManager;
+use AssoManager\Database\Migrations\CreateCoreTables;
+use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Modules\ModuleStateStoreInterface;
@@ -18,6 +20,9 @@ use LogicException;
  * Registers the Core's explicitly composed services.
  */
 final class ServiceProvider {
+	/** Latest registered schema migration. */
+	public const SCHEMA_VERSION = '202701010001_CreateCoreTables';
+
 	/**
 	 * Register Core service factories.
 	 *
@@ -25,6 +30,16 @@ final class ServiceProvider {
 	 * @return void
 	 */
 	public function register( Container $container ): void {
+		$container->set(
+			MigrationManager::class,
+			static function (): MigrationManager {
+				global $wpdb;
+				return new MigrationManager(
+					$wpdb,
+					array( '202701010001_CreateCoreTables' => new CreateCoreTables( $wpdb ) )
+				);
+			}
+		);
 		$container->set(
 			ModuleRegistry::class,
 			static function ( ContainerInterface $container ): ModuleRegistry {
@@ -35,7 +50,10 @@ final class ServiceProvider {
 		);
 		$container->set(
 			ModuleStateStoreInterface::class,
-			static fn( ContainerInterface $container ): MemoryModuleStateStore => new MemoryModuleStateStore()
+			static function (): DatabaseModuleStateStore {
+				global $wpdb;
+				return new DatabaseModuleStateStore( $wpdb );
+			}
 		);
 		$container->set(
 			ModuleManager::class,

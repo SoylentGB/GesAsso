@@ -13,6 +13,7 @@
 		"sort-packages": true
 	},
 	"scripts": {
+		"test": "phpunit --configuration=phpunit.xml.dist",
 		"lint:php": "phpcs --standard=phpcs.xml.dist",
 		"analyse": "phpstan analyse --configuration=phpstan.neon.dist --no-progress",
 		"check": "if [ -n \"$(find . -type d \\( -name vendor -o -name node_modules -o -name .git -o -name .github -o -name .cache -o -path ./assets/build \\) -prune -o -type f -name '*.php' -print -quit)\" ]; then composer lint:php && composer analyse; else echo 'No PHP source files yet; PHPCS and PHPStan skipped.'; fi"
@@ -21,6 +22,7 @@
 		"dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
 		"php-stubs/wordpress-stubs": "~7.0.0",
 		"phpstan/phpstan": "^2.4.1",
+		"phpunit/phpunit": "^12.5.52",
 		"szepeviktor/phpstan-wordpress": "^2.0.6",
 		"wp-coding-standards/wpcs": "^3.4.1"
 	}

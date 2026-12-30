@@ -42,7 +42,12 @@ autoloader, ou si PHP 8.3 et WordPress 7.0 ne sont pas disponibles, le plugin
 refuse l'activation et affiche une erreur dans l'administration. Le multisite,
 y compris l'activation réseau, n'est pas pris en charge.
 
-Le Core ne crée encore ni tables, ni options, ni tâches planifiées. Activation,
+Le Core crée les tables préfixées `asm_migrations` et `asm_modules` à
+l’activation, puis applique les évolutions lors du prochain accès à
+l’administration par un utilisateur autorisé à activer les extensions.
+L’option `asm_schema_version` évite toute migration lorsque
+le schéma est à jour ; les visites publiques ne déclenchent pas de mise à jour.
+Aucune tâche n’est planifiée. Activation,
 désactivation et désinstallation ne suppriment aucune donnée ni aucun réglage ;
 prévoir une sauvegarde et respecter les obligations de conservation avant toute
 suppression manuelle. Les modules métier seront ajoutés dans les lots suivants.
@@ -69,7 +74,8 @@ Au démarrage, le Core découvre les fichiers locaux de confiance
 }
 ```
 
-Les identifiants sont composés de minuscules, chiffres et tirets ; les versions
+Les identifiants sont composés de minuscules, chiffres et tirets (191 caractères
+maximum) ; les versions
 utilisent le format numérique `major.minor.patch`. Le manifeste, la classe et
 les dépendances sont validés avant le démarrage. Une dépendance absente ou
 inactive, ou un cycle, provoque une exception explicite avant tout appel à
@@ -80,10 +86,63 @@ dépendants, puis tous les modules retenus sont démarrés dans le même ordre.
 fondamentaux définie par le Core. L'état explicite prime sur `default_enabled` ;
 l'activation exige des dépendances actives et la désactivation est refusée pour
 un module fondamental ou requis par un module actif. Ces opérations ne suppriment
-aucune donnée et ne retirent pas les hooks déjà enregistrés. Pour l'instant,
-le stockage fourni est uniquement en mémoire et ne survit pas à la requête :
-aucun changement durable ni interface d'administration n'est proposé. La
-persistance `asm_modules` est prévue pour un lot ultérieur.
+aucune donnée et ne retirent pas les hooks déjà enregistrés. Le stockage fourni
+est `DatabaseModuleStateStore` : les états explicites survivent aux requêtes dans
+`asm_modules`, sans enregistrer ni écraser les valeurs par défaut du manifeste.
+`MemoryModuleStateStore` reste disponible pour les usages sans base de données.
+Aucune interface d’administration de ces états n’est encore proposée.
+
+### Migrations et reprise
+
+Les migrations de confiance implémentent `AssoManager\Database\MigrationInterface`
+et sont enregistrées explicitement dans `ServiceProvider`, sous une clé unique
+`YYYYMMDDNNNN_NomDeMigration`. Elles sont exécutées dans l’ordre lexical ;
+incrémenter aussi `ServiceProvider::SCHEMA_VERSION` lors de l’ajout d’une migration.
+Une migration appliquée ne doit plus être modifiée.
+
+Le gestionnaire utilise le préfixe réel `$wpdb->prefix` et un verrou MySQL/MariaDB
+`GET_LOCK`, propre à la base et au préfixe, sans attente ni expiration arbitraire.
+Il faut une connexion directe et stable au même serveur pendant toute la
+migration (pas de pool transactionnel, ni de reconnexion dans `up()`).
+Le verrou survit aux commits implicites du DDL et est libéré à la fermeture de
+la connexion. Si une mise à jour est en cours, les autres requêtes ne démarrent
+pas les modules sur un schéma partiellement modifié.
+
+`asm_migrations` conserve une ligne par tentative : version, état
+`running`/`applied`/`failed`/`interrupted`, début et fin UTC et détail d’échec
+réservé à la maintenance. Au prochain essai, les tentatives laissées `running`
+sont marquées `interrupted`, les succès sont ignorés et les autres sont rejoués.
+Les erreurs SQL sont remontées, jamais assimilées à un succès ou à un état de
+module absent. Aucun détail SQL n’est affiché dans les notifications publiques.
+Les tables utilisent InnoDB, des clés internes numériques et des identifiants
+de module uniques ; l’historique est indexé par version et état. Il n’y a pas de
+clé étrangère vers les manifestes, qui restent des fichiers.
+
+Avant une mise à jour, sauvegarder la base. Après un échec, consulter l’historique,
+corriger la cause et recharger l’administration (ou réactiver le plugin).
+Chaque `up()` **doit être idempotent après chaque instruction**, car MySQL/MariaDB
+ne permettent pas d’annuler globalement le DDL. La création initiale utilise
+`CREATE TABLE IF NOT EXISTS` ; `dbDelta()` n’est pas nécessaire pour ces tables
+neuves, et reste à évaluer pour les futures altérations compatibles. Ne pas
+modifier manuellement un schéma sans migration suivie. `down()` n’est jamais
+appelé automatiquement ; la suppression des tables Core est volontairement
+refusée et exige une procédure de maintenance destructive, sauvegardée et validée.
+
+Les tests d’intégration utilisent PHPUnit et la vraie classe `wpdb`, deux
+connexions concurrentes et un processus interrompu après un DDL. Prévoir une
+base **dédiée aux tests** et les sources de WordPress 7.0, sans installation de
+site nécessaire :
+
+```sh
+composer install --working-dir=assomanager --no-dev --optimize-autoloader
+ASM_TEST_WORDPRESS=/chemin/vers/wordpress ASM_TEST_DB_NAME=asm_tests composer test
+```
+
+Les variables facultatives `ASM_TEST_DB_HOST`, `ASM_TEST_DB_USER` et
+`ASM_TEST_DB_PASSWORD` configurent la connexion (par défaut `127.0.0.1`, `root`,
+mot de passe vide). Les tests créent puis suppriment uniquement leurs tables
+sous un préfixe aléatoire `asmtest_…`. Ils ne doivent jamais viser une base de
+production.
 
 ### Standards de code
 
@@ -125,8 +184,9 @@ obligatoires dans la protection de la branche principale.
 Cette CI d'outillage ne remplace pas les tests fonctionnels : ajouter les tests
 unitaires, d'intégration et de sécurité avec chaque fonctionnalité, puis les
 parcours E2E critiques selon l'[ADR tests](docs/adr/0012-strategie-tests.md).
-Les suites PHPUnit/Jest/Playwright et le build `@wordpress/scripts` restent à
-configurer ; aucun test applicatif automatisé n'existe à ce stade.
+La suite PHPUnit de migrations s’exécute aussi en CI sur MySQL 8.4 et MariaDB
+10.11 avec PHP 8.3 et la couche base de données WordPress 7.0.
+Les suites Jest/Playwright et le build `@wordpress/scripts` restent à configurer.
 La matrice WordPress × PHP × MySQL/MariaDB du cahier des charges reste obligatoire
 pour les futurs tests d'intégration ; ce workflow ne prétend pas encore la couvrir.
 Voir la [définition de « terminé »](docs/plan-de-developpement.md#9-définition-de--terminé-).

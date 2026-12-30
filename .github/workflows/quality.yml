@@ -46,3 +46,49 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit
       - run: npm run lint:js
+
+  database:
+    name: Migrations (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql:8.4
+            healthcheck: mysqladmin ping --host=127.0.0.1 --silent
+          - database: mariadb:10.11
+            healthcheck: healthcheck.sh --connect --innodb_initialized
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: asm_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="${{ matrix.healthcheck }}"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2.41.0
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, mysqli
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer install --working-dir=assomanager --no-dev --optimize-autoloader --no-interaction --no-progress
+      - name: Download WordPress database layer
+        run: |
+          curl --fail --location --silent --show-error https://wordpress.org/wordpress-7.0.tar.gz --output "$RUNNER_TEMP/wordpress.tar.gz"
+          tar -xzf "$RUNNER_TEMP/wordpress.tar.gz" -C "$RUNNER_TEMP"
+      - run: composer test
+        env:
+          ASM_TEST_WORDPRESS: ${{ runner.temp }}/wordpress
+          ASM_TEST_DB_NAME: asm_tests

@@ -26,7 +26,6 @@
 		<properties>
 			<property name="prefixes" type="array">
 				<element value="assomanager"/>
-				<element value="asm"/>
 				<element value="AssoManager"/>
 			</property>
 		</properties>

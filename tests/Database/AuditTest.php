@@ -38,7 +38,7 @@ final class AuditTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		foreach ( array( 'asm_audit_logs', 'asm_migrations', 'asm_modules', 'asm_event_consumptions' ) as $suffix ) {
+		foreach ( array( 'asm_audit_logs', 'asm_migrations', 'asm_modules', 'asm_event_consumptions', 'asm_membership_types' ) as $suffix ) {
 			$this->db->query( $this->db->prepare( 'DROP TABLE IF EXISTS %i', $this->db->prefix . $suffix ) );
 		}
 		$this->db->close();

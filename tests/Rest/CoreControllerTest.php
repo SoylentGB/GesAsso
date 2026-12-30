@@ -25,8 +25,12 @@ namespace {
 		}
 		class WP_REST_Response {
 			public array $headers = array();
+<<<<<<< HEAD
 			public function __construct( public mixed $data ) {}
 			public int $status = 200;
+=======
+			public function __construct( public mixed $data, public int $status = 200 ) {}
+>>>>>>> refs/remotes/origin/main
 			public function header( string $name, string $value ): void { $this->headers[ $name ] = $value; }
 			public function set_status( int $status ): void { $this->status = $status; }
 		}
@@ -37,11 +41,12 @@ namespace AssoManager\Rest {
 	final class RestTestState {
 		public static int $user = 0;
 		public static bool $admin = false;
+		public static array $capabilities = array();
 		public static array $routes = array();
 	}
 
 	function get_current_user_id(): int { return RestTestState::$user; }
-	function current_user_can( string $capability ): bool { return RestTestState::$admin && 'asm_manage_settings' === $capability; }
+	function current_user_can( string $capability ): bool { return ( RestTestState::$admin && 'asm_manage_settings' === $capability ) || in_array( $capability, RestTestState::$capabilities, true ); }
 	function wp_get_current_user(): object { return (object) array( 'ID' => RestTestState::$user, 'display_name' => 'Member' ); }
 	function register_rest_route( string $namespace, string $route, array $args ): void { RestTestState::$routes[ $route ][] = $args; }
 }
@@ -78,6 +83,7 @@ namespace AssoManager\Tests\Rest {
 		protected function setUp(): void {
 			RestTestState::$user = 7;
 			RestTestState::$admin = true;
+			RestTestState::$capabilities = array();
 			RestTestState::$routes = array();
 			SettingsTestState::$allowed = true;
 			SettingsTestState::$options = array();
@@ -160,6 +166,21 @@ namespace AssoManager\Tests\Rest {
 			self::assertSame( 'Test', $updated['association.name'] );
 			self::assertArrayNotHasKey( 'api.key', $updated );
 			self::assertSame( $updated, $this->controller->getSettings() );
+		}
+
+		public function test_installation_cannot_complete_without_name_and_email(): void {
+			$request = new WP_REST_Request( array(), '{"installation.completed":true}' );
+			self::assertSame( 400, $this->controller->updateSettings( $request )->get_error_data()['status'] );
+			self::assertSame( array(), SettingsTestState::$options );
+			$request = new WP_REST_Request( array(), '{"association.name":"Test","installation.completed":true}' );
+			self::assertSame( 400, $this->controller->updateSettings( $request )->get_error_data()['status'] );
+			$request = new WP_REST_Request( array(), '{"association.name":"Test","association.email":"contact@example.org","installation.completed":true}' );
+			self::assertTrue( $this->controller->updateSettings( $request )['installation.completed'] );
+		}
+
+		public function test_fiscal_year_start_must_be_a_real_day(): void {
+			self::assertSame( 400, $this->controller->updateSettings( new WP_REST_Request( array(), '{"general.fiscal_year_start":"02-30"}' ) )->get_error_data()['status'] );
+			self::assertSame( '02-29', $this->controller->updateSettings( new WP_REST_Request( array(), '{"general.fiscal_year_start":"02-29"}' ) )['general.fiscal_year_start'] );
 		}
 
 		public function test_current_user_and_effective_permissions(): void {

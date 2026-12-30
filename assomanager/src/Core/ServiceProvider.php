@@ -14,7 +14,11 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+<<<<<<< HEAD
 use AssoManager\Database\Migrations\CreateMembershipTables;
+=======
+use AssoManager\Database\Migrations\CreateMembershipTypes;
+>>>>>>> refs/remotes/origin/main
 use AssoManager\Events\DatabaseEventConsumptionStore;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
@@ -23,6 +27,7 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
+<<<<<<< HEAD
 use AssoManager\Members\Access;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\PortalService;
@@ -33,6 +38,10 @@ use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonRepository;
 use AssoManager\Members\PersonService;
 use AssoManager\Members\Transaction;
+=======
+use AssoManager\Memberships\DatabaseMembershipTypeRepository;
+use AssoManager\Memberships\MembershipTypeService;
+>>>>>>> refs/remotes/origin/main
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -50,7 +59,11 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
+<<<<<<< HEAD
 	public const SCHEMA_VERSION = '202701010004_CreateMembershipTables';
+=======
+	public const SCHEMA_VERSION = '202701010004_CreateMembershipTypes';
+>>>>>>> refs/remotes/origin/main
 
 	/**
 	 * Register Core service factories.
@@ -146,6 +159,7 @@ final class ServiceProvider {
 			}
 		);
 		$container->set(
+<<<<<<< HEAD
 			PersonService::class,
 			static function ( ContainerInterface $container ): PersonService {
 				global $wpdb;
@@ -213,6 +227,16 @@ final class ServiceProvider {
 					);
 				};
 				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
+=======
+			MembershipTypeService::class,
+			static function ( ContainerInterface $container ): MembershipTypeService {
+				global $wpdb;
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid audit service configuration.' );
+				}
+				return new MembershipTypeService( new DatabaseMembershipTypeRepository( $wpdb ), $audit );
+>>>>>>> refs/remotes/origin/main
 			}
 		);
 		$container->set(
@@ -225,7 +249,11 @@ final class ServiceProvider {
 						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
 						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
+<<<<<<< HEAD
 						'202701010004_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
+=======
+						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
+>>>>>>> refs/remotes/origin/main
 					)
 				);
 			}

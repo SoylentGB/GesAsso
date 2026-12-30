@@ -2,7 +2,7 @@
 
 ## Périmètre et éditions
 
-Le Core FREE gère les comptes, les recettes et dépenses simples, les mouvements et leurs catégories. Tout paiement de cotisation confirmé crée une recette financière dans le compte par défaut en EUR ; son remboursement crée une dépense compensatrice dans le compte ayant reçu le paiement. Les mouvements d’origine ne sont jamais supprimés ni modifiés. Les paiements antérieurs à cette migration ne sont pas convertis en mouvements historiques ; leur solde d’ouverture doit être établi par l’association.
+Le Core FREE gère les comptes, les recettes et dépenses simples, les mouvements et leurs catégories. Tout nouveau paiement de cotisation confirmé crée une recette financière dans le compte par défaut en EUR ; son remboursement crée une dépense compensatrice dans le compte ayant reçu le paiement, ou le compte par défaut pour un paiement antérieur à cette fonctionnalité. Les mouvements d’origine ne sont jamais supprimés ni modifiés. Les paiements antérieurs à cette migration ne sont pas convertis en mouvements historiques ; leur solde d’ouverture doit être établi par l’association.
 
 Les fonctions suivantes sont réservées à PREMIUM : budgets prévisionnels, suivi avancé des subventions (dépenses affectées, échéances et pièces), rapprochement bancaire, comptabilité en partie double et analytique, grand livre, balance, fonds dédiés, immobilisations, amortissements et rapports comptables avancés. L’activation d’un module Premium ne doit pas être simulée par un simple droit utilisateur ; elle dépendra du mécanisme de licence du produit Premium.
 

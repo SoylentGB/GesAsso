@@ -277,10 +277,11 @@ d'audit bloque le téléchargement.
 ### Types d'adhésion
 
 Sous `/wp-json/assomanager/v1`, `GET /membership-types` exige
-`asm_view_members` ; `POST /membership-types` et
-`PATCH /membership-types/{id}` exigent `asm_manage_memberships`. Le corps JSON
-contient `label` (1 à 191 caractères), `default_amount_cents` (entier de 0 à
-2 147 483 647), `duration_months` (entier de 1 à 65 535) et `active`
+`asm_manage_settings`, `asm_manage_memberships` ou `asm_view_members` ;
+`POST /membership-types` et `PATCH /membership-types/{id}` exigent
+`asm_manage_settings` ou `asm_manage_memberships`. Le corps JSON contient
+`label` (1 à 191 caractères), `default_amount_cents` (entier de 0 à
+100 000 000), `duration_months` (entier de 1 à 120) et `active`
 (booléen, vrai par défaut à la création). Les trois premiers champs sont
 obligatoires à la création ; la modification est partielle. Désactiver un type
 le conserve dans la liste administrative. Les tentatives de création et de
@@ -360,14 +361,6 @@ en lecture seule (droits du compte courant) : aucune API d'attribution des droit
 encore. L'assistant enregistre chaque étape (identité, coordonnées, exercice et
 politique de renouvellement, types d'adhésion, modules) puis pose
 `installation.completed`, refusé par l'API si le nom ou le courriel manque.
-
-API des types d'adhésion (table `asm_membership_types`, migration
-`202701010004_CreateMembershipTypes`) : `GET`/`POST /membership-types` et
-`PATCH /membership-types/{id}`. Lecture avec `asm_manage_settings`,
-`asm_manage_memberships` ou `asm_view_members` ; écriture avec
-`asm_manage_settings` ou `asm_manage_memberships`. Montants en centimes entiers,
-durée de 1 à 120 mois, un type désactivé reste lisible. La route publique
-`/public/membership-types` relève du formulaire d'adhésion.
 
 ### Standards de code
 

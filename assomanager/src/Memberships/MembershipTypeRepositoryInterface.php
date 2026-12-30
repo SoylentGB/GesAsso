@@ -16,6 +16,13 @@ interface MembershipTypeRepositoryInterface {
 	public function all(): array;
 
 	/**
+	 * List active types for public membership forms, oldest first.
+	 *
+	 * @return list<array{id: int, label: string, default_amount_cents: int, duration_months: int, active: bool}>
+	 */
+	public function active(): array;
+
+	/**
 	 * Find one type.
 	 *
 	 * @param int $id Type ID.

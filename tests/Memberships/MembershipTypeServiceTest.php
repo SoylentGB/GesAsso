@@ -33,6 +33,10 @@ namespace AssoManager\Tests\Memberships {
 			return array_values( $this->rows );
 		}
 
+		public function active(): array {
+			return array_values( array_filter( $this->rows, static fn( array $row ): bool => $row['active'] ) );
+		}
+
 		public function find( int $id ): ?array {
 			return $this->rows[ $id ] ?? null;
 		}
@@ -80,13 +84,27 @@ namespace AssoManager\Tests\Memberships {
 		public static function invalidTypes(): array {
 			$valid = array( 'label' => 'A', 'default_amount_cents' => 100, 'duration_months' => 12 );
 			return array(
-				'empty label'     => array( array_merge( $valid, array( 'label' => '  ' ) ) ),
-				'negative amount' => array( array_merge( $valid, array( 'default_amount_cents' => -1 ) ) ),
-				'string amount'   => array( array_merge( $valid, array( 'default_amount_cents' => '100' ) ) ),
-				'zero duration'   => array( array_merge( $valid, array( 'duration_months' => 0 ) ) ),
-				'unknown field'   => array( array_merge( $valid, array( 'id' => 9 ) ) ),
-				'missing amount'  => array( array( 'label' => 'A', 'duration_months' => 12 ) ),
+				'empty label'              => array( array_merge( $valid, array( 'label' => '  ' ) ) ),
+				'negative amount'          => array( array_merge( $valid, array( 'default_amount_cents' => -1 ) ) ),
+				'string amount'            => array( array_merge( $valid, array( 'default_amount_cents' => '100' ) ) ),
+				'zero duration'            => array( array_merge( $valid, array( 'duration_months' => 0 ) ) ),
+				'amount above PR limit'    => array( array_merge( $valid, array( 'default_amount_cents' => 100000001 ) ) ),
+				'duration above PR limit'  => array( array_merge( $valid, array( 'duration_months' => 121 ) ) ),
+				'unknown field'            => array( array_merge( $valid, array( 'id' => 9 ) ) ),
+				'missing amount'           => array( array( 'label' => 'A', 'duration_months' => 12 ) ),
 			);
+		}
+
+		public function test_create_accepts_pr_contract_upper_bounds(): void {
+			$type = $this->service->create(
+				array(
+					'label'                => 'Maximum',
+					'default_amount_cents' => MembershipTypeService::MAX_AMOUNT_CENTS,
+					'duration_months'      => MembershipTypeService::MAX_DURATION_MONTHS,
+				)
+			);
+			self::assertSame( 100000000, $type['default_amount_cents'] );
+			self::assertSame( 120, $type['duration_months'] );
 		}
 
 		public function test_update_changes_only_submitted_fields_and_can_deactivate(): void {

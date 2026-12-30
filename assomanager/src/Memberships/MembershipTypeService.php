@@ -33,6 +33,15 @@ final class MembershipTypeService {
 	}
 
 	/**
+	 * List active types for public membership forms.
+	 *
+	 * @return list<array{id: int, label: string, default_amount_cents: int, duration_months: int, active: bool}>
+	 */
+	public function active(): array {
+		return $this->repository->active();
+	}
+
+	/**
 	 * Create a type.
 	 *
 	 * @param array<string, mixed> $data label, default_amount_cents, duration_months and optional active.

@@ -27,6 +27,15 @@ final class DatabaseMembershipTypeRepository implements MembershipTypeRepository
 	}
 
 	/** {@inheritDoc} */
+	public function active(): array {
+		$rows = $this->db->get_results( $this->db->prepare( 'SELECT * FROM %i WHERE active = 1 ORDER BY id ASC', $this->db->prefix . 'asm_membership_types' ), ARRAY_A );
+		if ( ! is_array( $rows ) ) {
+			throw new RuntimeException( 'Cannot read membership types.' );
+		}
+		return array_map( array( $this, 'hydrate' ), $rows );
+	}
+
+	/** {@inheritDoc} */
 	public function find( int $id ): ?array {
 		$row = $this->db->get_row( $this->db->prepare( 'SELECT * FROM %i WHERE id = %d', $this->db->prefix . 'asm_membership_types', $id ), ARRAY_A );
 		return is_array( $row ) ? $this->hydrate( $row ) : null;

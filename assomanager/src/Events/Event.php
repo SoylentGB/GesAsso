@@ -20,14 +20,15 @@ final class Event implements EventInterface {
 	/**
 	 * Reconstitute an event without changing its identity or occurrence time.
 	 *
-	 * @param string $id Stable event identifier.
-	 * @param string $name Documented event name.
-	 * @param int $version Payload contract version.
+	 * @param string            $id Stable event identifier.
+	 * @param string            $name Documented event name.
+	 * @param int               $version Payload contract version.
 	 * @param DateTimeImmutable $occurred_at Occurrence time.
-	 * @param string $resource_type Resource type.
-	 * @param string $resource_id Resource identifier.
-	 * @param string $correlation_id Correlation identifier.
-	 * @param array<string, bool|float|int|string|null> $data Minimal payload.
+	 * @param string            $resource_type Resource type.
+	 * @param string            $resource_id Resource identifier.
+	 * @param string            $correlation_id Correlation identifier.
+	 * @param array             $data Minimal payload, validated at runtime.
+	 * @phpstan-param array<array-key, mixed> $data
 	 * @throws InvalidArgumentException When metadata or payload is invalid.
 	 */
 	public function __construct(
@@ -62,12 +63,13 @@ final class Event implements EventInterface {
 	/**
 	 * Create a new occurrence; reuse the returned envelope when retrying.
 	 *
-	 * @param string $name Event name.
-	 * @param string $resource_type Resource type.
-	 * @param string $resource_id Resource identifier.
-	 * @param array<string, bool|float|int|string|null> $data Minimal payload.
+	 * @param string      $name Event name.
+	 * @param string      $resource_type Resource type.
+	 * @param string      $resource_id Resource identifier.
+	 * @param array       $data Minimal payload, validated at runtime.
 	 * @param string|null $correlation_id Existing correlation, or a new one.
-	 * @param int $version Payload version.
+	 * @param int         $version Payload version.
+	 * @phpstan-param array<array-key, mixed> $data
 	 * @return self
 	 */
 	public static function create( string $name, string $resource_type, string $resource_id, array $data = array(), ?string $correlation_id = null, int $version = 1 ): self {

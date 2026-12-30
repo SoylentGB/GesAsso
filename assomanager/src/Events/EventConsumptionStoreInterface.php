@@ -13,9 +13,10 @@ interface EventConsumptionStoreInterface {
 	 *
 	 * Failures must propagate without marking the pair completed.
 	 *
-	 * @param string $consumer_id Stable consumer identifier.
-	 * @param string $event_id Stable event identifier.
-	 * @param callable(): void $consumer Work to execute.
+	 * @param string   $consumer_id Stable consumer identifier.
+	 * @param string   $event_id Stable event identifier.
+	 * @param callable $consumer Work to execute.
+	 * @phpstan-param callable(): void $consumer
 	 * @return void
 	 */
 	public function consume( string $consumer_id, string $event_id, callable $consumer ): void;

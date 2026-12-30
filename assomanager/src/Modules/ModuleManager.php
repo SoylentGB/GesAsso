@@ -19,9 +19,9 @@ final class ModuleManager {
 	private array $fundamental;
 
 	/**
-	 * @param ModuleRegistry            $registry Validated module catalogue.
-	 * @param ModuleStateStoreInterface $states Enabled state storage.
-	 * @param list<string>              $fundamental Core-owned list of mandatory module IDs.
+	 * @param ModuleRegistry                $registry Validated module catalogue.
+	 * @param ModuleStateStoreInterface     $states Enabled state storage.
+	 * @param list<string>                  $fundamental Core-owned list of mandatory module IDs.
 	 * @param EventDispatcherInterface|null $events Internal event delivery, when composed by Core.
 	 */
 	public function __construct( ModuleRegistry $registry, ModuleStateStoreInterface $states, array $fundamental = array(), private ?EventDispatcherInterface $events = null ) {

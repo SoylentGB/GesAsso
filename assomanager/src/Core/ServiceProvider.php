@@ -71,7 +71,7 @@ final class ServiceProvider {
 				return new MigrationManager(
 					$wpdb,
 					array(
-						'202701010001_CreateCoreTables' => new CreateCoreTables( $wpdb ),
+						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
 					)
 				);

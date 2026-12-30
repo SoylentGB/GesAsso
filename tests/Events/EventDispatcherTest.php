@@ -54,7 +54,7 @@ final class EventDispatcherTest extends TestCase {
 		self::assertSame( 'member.created', $event->getName() );
 		self::assertSame( 2, $event->getVersion() );
 		self::assertSame( '2027-01-03T10:15:00+00:00', $event->getOccurredAt()->format( 'c' ) );
-		self::assertSame( 'UTC', $event->getOccurredAt()->getTimezone()->getName() );
+		self::assertSame( 'UTC', $event->getOccurredAt()->format( 'e' ) );
 		self::assertSame( 'member', $event->getResourceType() );
 		self::assertSame( '42', $event->getResourceId() );
 		self::assertSame( 'operation-1', $event->getCorrelationId() );
@@ -96,7 +96,6 @@ final class EventDispatcherTest extends TestCase {
 			array( str_repeat( 'a', 192 ), 'member.created', 1, 'member', '42', 'operation-1', array() ),
 		) as $invalid ) {
 			try {
-				// @phpstan-ignore argument.type -- Invalid payload types deliberately exercise runtime validation.
 				new Event( $invalid[0], $invalid[1], $invalid[2], new DateTimeImmutable(), $invalid[3], $invalid[4], $invalid[5], $invalid[6] );
 				self::fail( 'Invalid event was accepted.' );
 			} catch ( InvalidArgumentException $error ) {
@@ -250,8 +249,8 @@ final class EventDispatcherTest extends TestCase {
 	/**
 	 * Build a consumer retaining a stable identity.
 	 *
-	 * @param string $id Consumer identity.
-	 * @param Closure $callback Handler.
+	 * @param string       $id Consumer identity.
+	 * @param Closure      $callback Handler.
 	 * @param list<string> $names Subscriptions.
 	 * @phpstan-param Closure(EventInterface): void $callback
 	 * @return EventSubscriberInterface
@@ -259,8 +258,8 @@ final class EventDispatcherTest extends TestCase {
 	private function subscriber( string $id, Closure $callback, array $names = array( 'member.created' ) ): EventSubscriberInterface {
 		return new class( $id, $callback, $names ) implements EventSubscriberInterface {
 			/**
-			 * @param string $id Consumer identity.
-			 * @param Closure $callback Handler.
+			 * @param string       $id Consumer identity.
+			 * @param Closure      $callback Handler.
 			 * @param list<string> $names Subscriptions.
 			 * @phpstan-param Closure(EventInterface): void $callback
 			 */

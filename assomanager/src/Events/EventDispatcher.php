@@ -13,7 +13,7 @@ final class EventDispatcher implements EventDispatcherInterface {
 	/**
 	 * Compose subscriptions and persistent delivery receipts.
 	 *
-	 * @param EventRegistry $registry Registered consumers.
+	 * @param EventRegistry                  $registry Registered consumers.
 	 * @param EventConsumptionStoreInterface $consumptions Serialized success storage.
 	 */
 	public function __construct( private EventRegistry $registry, private EventConsumptionStoreInterface $consumptions ) {

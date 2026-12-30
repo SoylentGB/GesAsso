@@ -15,19 +15,21 @@ namespace {
 	}
 	if ( ! class_exists( 'WP_REST_Request' ) ) {
 		class WP_REST_Request implements \ArrayAccess {
-			public function __construct( private array $params = array(), private string $body = '' ) {}
+			public function __construct( private array $params = array(), private string $body = '', private string $route = '' ) {}
 			public function offsetExists( mixed $offset ): bool { return isset( $this->params[ $offset ] ); }
 			public function offsetGet( mixed $offset ): mixed { return $this->params[ $offset ] ?? null; }
 			public function offsetSet( mixed $offset, mixed $value ): void { $this->params[ $offset ] = $value; }
 			public function offsetUnset( mixed $offset ): void { unset( $this->params[ $offset ] ); }
 			public function get_body(): string { return $this->body; }
 			public function get_url_params(): array { return $this->params; }
+			public function get_route(): string { return $this->route; }
 		}
 		class WP_REST_Response {
 			public array $headers = array();
 			public function __construct( public mixed $data, public int $status = 200 ) {}
 			public function header( string $name, string $value ): void { $this->headers[ $name ] = $value; }
 			public function set_status( int $status ): void { $this->status = $status; }
+			public function get_data(): mixed { return $this->data; }
 		}
 	}
 }

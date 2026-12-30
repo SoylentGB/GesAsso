@@ -16,6 +16,9 @@
 		<testsuite name="Files">
 			<directory>tests/Files</directory>
 		</testsuite>
+		<testsuite name="Finance">
+			<directory>tests/Finance</directory>
+		</testsuite>
 		<testsuite name="Members">
 			<directory>tests/Members</directory>
 		</testsuite>

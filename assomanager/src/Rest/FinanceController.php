@@ -76,6 +76,26 @@ final class FinanceController {
 				),
 			)
 		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/finance/annual-summary',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'annualSummary' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array( 'year' => array( 'type' => 'integer', 'required' => true, 'minimum' => 1900 ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/finance/annual-export',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'annualExport' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array( 'year' => array( 'type' => 'integer', 'required' => true, 'minimum' => 1900 ) ),
+			)
+		);
 	}
 
 	/** Require authentication; the service checks the effective finance capability. */
@@ -121,6 +141,40 @@ final class FinanceController {
 				return $response;
 			}
 		);
+	}
+
+	public function annualSummary( WP_REST_Request $request ): array|WP_Error {
+		return $this->guard( fn(): array => $this->finance->annualSummary( (int) $request['year'] ) );
+	}
+
+	public function annualExport( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->guard(
+			function () use ( $request ): WP_REST_Response {
+				$year = (int) $request['year'];
+				$csv  = $this->finance->annualCsv( $year );
+				add_filter( 'rest_pre_serve_request', array( $this, 'serveAnnualExport' ), 10, 3 );
+				$response = new WP_REST_Response( $csv );
+				$response->header( 'Content-Type', 'text/csv; charset=utf-8' );
+				$response->header( 'Content-Disposition', sprintf( 'attachment; filename="assomanager-finances-%04d.csv"', $year ) );
+				$response->header( 'Cache-Control', 'private, no-store' );
+				return $response;
+			}
+		);
+	}
+
+	/**
+	 * Serve this route's CSV bytes without WordPress REST JSON serialization.
+	 *
+	 * @param mixed           $served Whether another filter has already served the response.
+	 * @param mixed           $result REST response.
+	 * @param WP_REST_Request $request Current request.
+	 */
+	public function serveAnnualExport( mixed $served, mixed $result, WP_REST_Request $request ): bool {
+		if ( $served || '/assomanager/v1/finance/annual-export' !== $request->get_route() || ! $result instanceof WP_REST_Response || ! is_string( $result->get_data() ) ) {
+			return (bool) $served;
+		}
+		echo $result->get_data();
+		return true;
 	}
 
 	public function record( WP_REST_Request $request ): WP_REST_Response|WP_Error {

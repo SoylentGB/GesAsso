@@ -80,6 +80,47 @@ final class FinanceService {
 		return $this->finance->transactions( $page, $per_page );
 	}
 
+	/** @return array{year:int,currencies:list<array{currency:string,income_cents:int,expense_cents:int,net_cents:int}>,categories:list<array{currency:string,direction:string,category:string,movement_count:int,amount_cents:int}>} */
+	public function annualSummary( int $year ): array {
+		$this->access->require( 'asm_manage_payments' );
+		$this->validateReportYear( $year );
+		$totals     = array();
+		$categories = array();
+		foreach ( $this->finance->annualSummary( $year ) as $row ) {
+			$currency = $row['currency'];
+			if ( ! isset( $totals[ $currency ] ) ) {
+				$totals[ $currency ] = array(
+					'currency'      => $currency,
+					'income_cents'  => 0,
+					'expense_cents' => 0,
+					'net_cents'     => 0,
+				);
+			}
+			$key = 'recette' === $row['direction'] ? 'income_cents' : 'expense_cents';
+			$totals[ $currency ][ $key ] += $row['amount_cents'];
+			$totals[ $currency ]['net_cents'] += 'recette' === $row['direction'] ? $row['amount_cents'] : -$row['amount_cents'];
+			$categories[] = array(
+				'currency'       => $currency,
+				'direction'      => $row['direction'],
+				'category'       => $row['category'] ?? 'Sans catégorie',
+				'movement_count' => $row['movement_count'],
+				'amount_cents'   => $row['amount_cents'],
+			);
+		}
+		return array(
+			'year'       => $year,
+			'currencies' => array_values( $totals ),
+			'categories' => $categories,
+		);
+	}
+
+	/** Export detailed movements for a calendar year as spreadsheet-safe CSV. */
+	public function annualCsv( int $year ): string {
+		$this->access->require( 'asm_manage_payments' );
+		$this->validateReportYear( $year );
+		return FinanceCsv::export( $this->finance->annualTransactions( $year ) );
+	}
+
 	/** @param array<mixed> $input @return array<string, mixed> */
 	public function record( array $input ): array {
 		$this->access->require( 'asm_manage_payments' );
@@ -95,6 +136,13 @@ final class FinanceService {
 				throw new MembersException( 'asm_error', 500 );
 			}
 		);
+	}
+
+	private function validateReportYear( int $year ): void {
+		$current_year = (int) substr( ( $this->today )(), 0, 4 );
+		if ( $year < 1900 || $year > $current_year ) {
+			throw MembersException::invalid();
+		}
 	}
 
 	/** @param array<mixed> $input @return array<string, mixed> */

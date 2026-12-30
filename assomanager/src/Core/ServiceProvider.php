@@ -20,6 +20,7 @@ use LogicException;
  * Registers the Core's explicitly composed services.
  */
 final class ServiceProvider {
+	/** Latest registered schema migration. */
 	public const SCHEMA_VERSION = '202701010001_CreateCoreTables';
 
 	/**
@@ -31,7 +32,7 @@ final class ServiceProvider {
 	public function register( Container $container ): void {
 		$container->set(
 			MigrationManager::class,
-			static function ( ContainerInterface $container ): MigrationManager {
+			static function (): MigrationManager {
 				global $wpdb;
 				return new MigrationManager(
 					$wpdb,
@@ -49,7 +50,7 @@ final class ServiceProvider {
 		);
 		$container->set(
 			ModuleStateStoreInterface::class,
-			static function ( ContainerInterface $container ): DatabaseModuleStateStore {
+			static function (): DatabaseModuleStateStore {
 				global $wpdb;
 				return new DatabaseModuleStateStore( $wpdb );
 			}

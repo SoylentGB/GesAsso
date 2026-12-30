@@ -25,18 +25,22 @@ use function AssoManager\Tests\database;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests deliberately inspect uncached database state.
 
 final class MigrationManagerTest extends TestCase {
+	/** Initial persistent Core tables. */
 	private const CORE = '202701010001_CreateCoreTables';
+	/** Repeatable test migration. */
 	private const NEXT = '202701010002_ResumeExample';
+	/** Migration that must wait for its predecessors. */
 	private const LAST = '202701010003_LastExample';
 
+	/** @var wpdb Dedicated test connection. */
 	private wpdb $db;
 
-	/** @return void */
+	/** Open an isolated test connection. */
 	protected function setUp(): void {
 		$this->db = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
 	}
 
-	/** @return void */
+	/** Remove only this test's tables. */
 	protected function tearDown(): void {
 		foreach ( array( 'asm_modules', 'asm_migrations', 'partial_ddl' ) as $suffix ) {
 			$this->db->query( $this->db->prepare( 'DROP TABLE IF EXISTS %i', $this->db->prefix . $suffix ) );
@@ -44,8 +48,8 @@ final class MigrationManagerTest extends TestCase {
 		$this->db->close();
 	}
 
-	/** @return void */
-	public function testOrderedMigrationsAreAppliedOnlyOnce(): void {
+	/** Applied migrations are skipped in subsequent requests. */
+	public function test_ordered_migrations_are_applied_only_once(): void {
 		$calls = 0;
 		$next  = $this->migration(
 			function () use ( &$calls ): void {
@@ -67,8 +71,8 @@ final class MigrationManagerTest extends TestCase {
 		self::assertFalse( ( new DatabaseModuleStateStore( $this->db ) )->get( 'example' ) );
 	}
 
-	/** @return void */
-	public function testFailureStopsLaterMigrationsAndIsRetriedWithoutReplayingSuccess(): void {
+	/** Failures are retained and prevent later migrations from running. */
+	public function test_failure_stops_later_migrations_and_is_retried_without_replaying_success(): void {
 		$attempts = 0;
 		$last     = 0;
 		$map      = array(
@@ -108,8 +112,8 @@ final class MigrationManagerTest extends TestCase {
 		self::assertSame( 1, $last );
 	}
 
-	/** @return void */
-	public function testProcessExitAfterCommittedDdlCanResume(): void {
+	/** A disconnected process leaves committed DDL that must be replayable. */
+	public function test_process_exit_after_committed_ddl_can_resume(): void {
 		$code = strtr(
 			<<<'PHP'
 			require __BOOTSTRAP__;
@@ -166,8 +170,8 @@ final class MigrationManagerTest extends TestCase {
 		self::assertSame( array( 'applied', 'interrupted', 'applied' ), $this->column( 'status' ) );
 	}
 
-	/** @return void */
-	public function testConcurrentAndNestedRunnersCannotEnterEvenAfterDdlCommit(): void {
+	/** The lock survives DDL and prevents reentrant runners. */
+	public function test_concurrent_and_nested_runners_cannot_enter_even_after_ddl_commit(): void {
 		$second = database( $this->db->prefix );
 		try {
 			$probe = $this->migration(
@@ -189,8 +193,8 @@ final class MigrationManagerTest extends TestCase {
 		self::assertSame( array( 'applied', 'applied' ), $this->column( 'status' ) );
 	}
 
-	/** @return void */
-	public function testLostLockNeverMarksMigrationAsApplied(): void {
+	/** Lost locks cannot lead to false success records. */
+	public function test_lost_lock_never_marks_migration_as_applied(): void {
 		$lose_lock = $this->migration(
 			function (): void {
 				$this->db->query( 'DO RELEASE_ALL_LOCKS()' );
@@ -216,8 +220,8 @@ final class MigrationManagerTest extends TestCase {
 		self::assertSame( array( 'interrupted', 'applied' ), $this->column( 'status' ) );
 	}
 
-	/** @return void */
-	public function testHistoryWriteFailureIsNotReportedAsSuccess(): void {
+	/** Journal write errors propagate to the caller. */
+	public function test_history_write_failure_is_not_reported_as_success(): void {
 		$remove_history = $this->migration(
 			function (): void {
 				$this->db->query( $this->db->prepare( 'DROP TABLE %i', $this->db->prefix . 'asm_migrations' ) );
@@ -228,8 +232,8 @@ final class MigrationManagerTest extends TestCase {
 		( new MigrationManager( $this->db, array( self::NEXT => $remove_history ) ) )->migrate();
 	}
 
-	/** @return void */
-	public function testModuleStatePersistsWithoutReplacingDefaultsOrDeletingRows(): void {
+	/** Explicit enabled and disabled states survive separate connections. */
+	public function test_module_state_persists_without_replacing_defaults_or_deleting_rows(): void {
 		( new MigrationManager( $this->db, array( self::CORE => new CreateCoreTables( $this->db ) ) ) )->migrate();
 		$store = new DatabaseModuleStateStore( $this->db );
 		self::assertNull( $store->get( 'example' ) );
@@ -246,34 +250,34 @@ final class MigrationManagerTest extends TestCase {
 		}
 	}
 
-	/** @return void */
-	public function testDatabaseReadErrorsDoNotFallBackToManifestDefaults(): void {
+	/** A missing table is not an absent explicit module state. */
+	public function test_database_read_errors_do_not_fall_back_to_manifest_defaults(): void {
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'Cannot read module state' );
 		( new DatabaseModuleStateStore( $this->db ) )->get( 'example' );
 	}
 
-	/** @return void */
-	public function testDatabaseWriteErrorsAreReported(): void {
+	/** State writes cannot silently fail. */
+	public function test_database_write_errors_are_reported(): void {
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'Cannot save module state' );
 		( new DatabaseModuleStateStore( $this->db ) )->set( 'example', false );
 	}
 
-	/** @return void */
-	public function testInvalidIdentifiersAreRejectedBeforeQuerying(): void {
+	/** Invalid module identifiers never reach the database. */
+	public function test_invalid_identifiers_are_rejected_before_querying(): void {
 		$this->expectException( InvalidArgumentException::class );
 		( new DatabaseModuleStateStore( $this->db ) )->set( "example' OR 1=1", true );
 	}
 
-	/** @return void */
-	public function testInvalidVersionsAreRejected(): void {
+	/** Version identifiers follow the registered migration convention. */
+	public function test_invalid_versions_are_rejected(): void {
 		$this->expectException( InvalidArgumentException::class );
 		new MigrationManager( $this->db, array( 'invalid' => new CreateCoreTables( $this->db ) ) );
 	}
 
-	/** @return void */
-	public function testServiceProviderUsesPersistentState(): void {
+	/** Core composition provides the real journal and persistent state. */
+	public function test_service_provider_uses_persistent_state(): void {
 		global $wpdb;
 		$previous = $wpdb;
 		$wpdb     = $this->db;
@@ -291,23 +295,34 @@ final class MigrationManagerTest extends TestCase {
 	}
 
 	/**
-	 * @param Closure(): void $up Repeatable migration body.
+	 * Wrap a migration body without adding an automatic rollback.
+	 *
+	 * @param Closure $up Repeatable migration body.
+	 * @phpstan-param Closure(): void $up
 	 * @return MigrationInterface
 	 */
 	private function migration( Closure $up ): MigrationInterface {
 		return new class( $up ) implements MigrationInterface {
 			/**
-			 * @param Closure(): void $up Migration body.
+			 * Retain the repeatable migration body.
+			 *
+			 * @param Closure $up Migration body.
+			 * @phpstan-param Closure(): void $up
 			 */
 			public function __construct( private Closure $up ) {
 			}
 
-			/** @return void */
+			/** Apply the migration body. */
 			public function up(): void {
 				( $this->up )();
 			}
 
-			/** @return void */
+			/**
+			 * Detect any accidental automatic rollback.
+			 *
+			 * @return void
+			 * @throws RuntimeException Always, to fail the test.
+			 */
 			public function down(): void {
 				throw new RuntimeException( 'Rollback must never be automatic.' );
 			}
@@ -315,8 +330,11 @@ final class MigrationManagerTest extends TestCase {
 	}
 
 	/**
+	 * Read a history column in attempt order.
+	 *
 	 * @param string $column History field.
-	 * @return list<string|null>
+	 * @return array
+	 * @phpstan-return array<int, mixed>
 	 */
 	private function column( string $column ): array {
 		return $this->db->get_col( $this->db->prepare( 'SELECT %i FROM %i ORDER BY id', $column, $this->db->prefix . 'asm_migrations' ) );

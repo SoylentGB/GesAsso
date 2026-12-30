@@ -67,6 +67,8 @@ final class Bootstrap {
 	 * Install or upgrade the database before any module accesses its state.
 	 *
 	 * @return void
+	 * @throws LogicException When migration services are misconfigured.
+	 * @throws RuntimeException When migration or schema version storage fails.
 	 */
 	public static function migrate(): void {
 		if ( ServiceProvider::SCHEMA_VERSION === get_option( 'asm_schema_version' ) ) {

@@ -15,12 +15,19 @@ use wpdb;
 
 final class CreateCoreTables implements MigrationInterface {
 	/**
+	 * Configure the schema connection.
+	 *
 	 * @param wpdb $db WordPress database connection.
 	 */
 	public function __construct( private wpdb $db ) {
 	}
 
-	/** @return void */
+	/**
+	 * Create the module table without discarding existing state.
+	 *
+	 * @return void
+	 * @throws RuntimeException When the table cannot be created.
+	 */
 	public function up(): void {
 		$charset = $this->db->get_charset_collate();
 		$result  = $this->db->query(
@@ -42,7 +49,12 @@ final class CreateCoreTables implements MigrationInterface {
 		}
 	}
 
-	/** @return void */
+	/**
+	 * Refuse automatic destruction of persistent Core data.
+	 *
+	 * @return void
+	 * @throws RuntimeException Always; destructive removal requires maintenance.
+	 */
 	public function down(): void {
 		throw new RuntimeException( 'Core table removal requires a backed-up, explicit maintenance procedure.' );
 	}

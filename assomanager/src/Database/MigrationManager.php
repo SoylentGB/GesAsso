@@ -16,12 +16,17 @@ use wpdb;
 
 final class MigrationManager {
 	/**
-	 * @param wpdb                              $db WordPress database connection.
-	 * @param array<string, MigrationInterface> $migrations Trusted, version-keyed migrations.
+	 * Configure the connection and the trusted migration catalogue.
+	 *
+	 * @param wpdb  $db WordPress database connection.
+	 * @param array $migrations Trusted, version-keyed migrations.
+	 * @phpstan-param array<string, MigrationInterface> $migrations
+	 * @throws InvalidArgumentException When a version identifier is invalid.
 	 */
 	public function __construct( private wpdb $db, private array $migrations ) {
 		foreach ( $migrations as $version => $migration ) {
 			if ( ! preg_match( '/^[0-9]{12}_[A-Z][A-Za-z0-9]*$/D', $version ) || strlen( $version ) > 191 ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal diagnostic, never rendered directly.
 				throw new InvalidArgumentException( "Invalid migration version: {$version}" );
 			}
 		}
@@ -36,6 +41,8 @@ final class MigrationManager {
 	 * second worker to overlap a slow migration.
 	 *
 	 * @return void
+	 * @throws MigrationLockException When another runner owns the lock.
+	 * @throws RuntimeException When a migration or database operation fails.
 	 */
 	public function migrate(): void {
 		$database = $this->db->get_var( 'SELECT DATABASE()' );
@@ -50,8 +57,8 @@ final class MigrationManager {
 		}
 		try {
 			$connection = (string) $this->db->get_var( 'SELECT CONNECTION_ID()' );
-			$this->assertLock( $lock, $connection );
-			$this->createHistory();
+			$this->assert_lock( $lock, $connection );
+			$this->create_history();
 			$table = $this->db->prefix . 'asm_migrations';
 			$this->execute(
 				$this->db->prepare(
@@ -71,7 +78,7 @@ final class MigrationManager {
 				if ( in_array( $version, $applied, true ) ) {
 					continue;
 				}
-				$this->assertLock( $lock, $connection );
+				$this->assert_lock( $lock, $connection );
 				$this->execute(
 					$this->db->prepare(
 						'INSERT INTO %i (version, status, started_at) VALUES (%s, %s, %s)',
@@ -85,20 +92,22 @@ final class MigrationManager {
 				if ( $attempt < 1 ) {
 					throw new RuntimeException( 'Cannot identify migration attempt.' );
 				}
-				$this->assertLock( $lock, $connection );
+				$this->assert_lock( $lock, $connection );
 				try {
 					$migration->up();
 				} catch ( Throwable $error ) {
 					// A lost connection must leave the attempt pending for recovery.
-					$this->assertLock( $lock, $connection );
+					$this->assert_lock( $lock, $connection );
 					try {
 						$this->finish( $attempt, 'failed', $error->getMessage() );
 					} catch ( RuntimeException $journal_error ) {
+						// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Validated version in an internal diagnostic, never rendered directly.
 						throw new RuntimeException( "Migration failed and could not be recorded: {$version}", 0, $error );
 					}
+					// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Validated version in an internal diagnostic, never rendered directly.
 					throw new RuntimeException( "Migration failed: {$version}", 0, $error );
 				}
-				$this->assertLock( $lock, $connection );
+				$this->assert_lock( $lock, $connection );
 				$this->finish( $attempt, 'applied', null );
 			}
 		} finally {
@@ -111,7 +120,7 @@ final class MigrationManager {
 	 *
 	 * @return void
 	 */
-	private function createHistory(): void {
+	private function create_history(): void {
 		$table   = $this->db->prefix . 'asm_migrations';
 		$charset = $this->db->get_charset_collate();
 		$this->execute(
@@ -138,8 +147,9 @@ final class MigrationManager {
 	 * @param string $lock Lock name.
 	 * @param string $connection Original connection identifier.
 	 * @return void
+	 * @throws RuntimeException When the connection no longer owns the lock.
 	 */
-	private function assertLock( string $lock, string $connection ): void {
+	private function assert_lock( string $lock, string $connection ): void {
 		$owner   = $this->db->get_var( $this->db->prepare( 'SELECT IS_USED_LOCK(%s)', $lock ) );
 		$current = $this->db->get_var( 'SELECT CONNECTION_ID()' );
 		if ( '' === $connection || $connection !== (string) $owner || $connection !== (string) $current ) {
@@ -154,6 +164,7 @@ final class MigrationManager {
 	 * @param string      $status Terminal status.
 	 * @param string|null $error Failure detail for maintenance only.
 	 * @return void
+	 * @throws RuntimeException When the journal row cannot be updated.
 	 */
 	private function finish( int $attempt, string $status, ?string $error ): void {
 		$result = $this->db->update(
@@ -177,6 +188,7 @@ final class MigrationManager {
 	 *
 	 * @param string $sql Prepared SQL.
 	 * @return void
+	 * @throws RuntimeException When the database rejects the statement.
 	 */
 	private function execute( string $sql ): void {
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- All callers prepare identifiers and values.

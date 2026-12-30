@@ -148,7 +148,19 @@ final class MigrationManagerTest extends TestCase {
 		$pipes   = array();
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_proc_open -- A real process exit is necessary to bypass finally and exercise recovery.
 		$process = proc_open( array( PHP_BINARY, '-r', $code ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
-		self::assertIsResource( $process );
+		if ( false === $process ) {
+			self::fail( 'Cannot start the interruption test process.' );
+		}
+		if ( ! isset( $pipes[1], $pipes[2] ) || ! is_resource( $pipes[1] ) || ! is_resource( $pipes[2] ) ) {
+			proc_terminate( $process );
+			foreach ( $pipes as $pipe ) {
+				if ( is_resource( $pipe ) ) {
+					fclose( $pipe );
+				}
+			}
+			proc_close( $process );
+			self::fail( 'Cannot capture the interruption test process output.' );
+		}
 		$output = stream_get_contents( $pipes[1] ) . stream_get_contents( $pipes[2] );
 		fclose( $pipes[1] );
 		fclose( $pipes[2] );

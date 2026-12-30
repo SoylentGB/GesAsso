@@ -1,0 +1,12 @@
+{
+	"id": "example",
+	"name": "Event test module",
+	"description": "Internal event lifecycle fixture.",
+	"version": "0.1.0",
+	"required_core": "0.1.0",
+	"dependencies": [],
+	"edition": "free",
+	"default_enabled": false,
+	"capabilities": [],
+	"class": "AssoManager\\Tests\\Events\\EventTestModule"
+}

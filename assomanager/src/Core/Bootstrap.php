@@ -9,6 +9,9 @@ namespace AssoManager\Core;
 
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
+use AssoManager\Events\Event;
+use AssoManager\Events\EventDispatcherInterface;
+use AssoManager\Events\EventRegistry;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Settings\SettingsCapabilities;
 use LogicException;
@@ -59,12 +62,22 @@ final class Bootstrap {
 		$container = new Container();
 		$provider  = new ServiceProvider();
 		$provider->register( $container );
+		$registry = $container->get( EventRegistry::class );
+		if ( ! $registry instanceof EventRegistry ) {
+			throw new LogicException( 'Invalid event registry configuration.' );
+		}
+		do_action( 'assomanager_register_events', $registry );
 		$manager = $container->get( ModuleManager::class );
 		if ( ! $manager instanceof ModuleManager ) {
 			throw new LogicException( 'Invalid module manager configuration.' );
 		}
 		$manager->boot();
 		self::$booted = true;
+		$events       = $container->get( EventDispatcherInterface::class );
+		if ( ! $events instanceof EventDispatcherInterface ) {
+			throw new LogicException( 'Invalid event dispatcher configuration.' );
+		}
+		$events->dispatch( Event::create( 'core.initialized', 'core', 'assomanager' ) );
 	}
 
 	/**

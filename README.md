@@ -172,6 +172,57 @@ erreur. Ne pas exposer cette valeur dans une réponse, un journal ou un audit.
 Cette séparation ne protège pas contre du code PHP tiers déjà exécuté sur le
 serveur. Les données métier structurées restent dans leurs propres tables.
 
+### Événements internes
+
+Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le
+conteneur, livre les événements synchroniquement, dans l'ordre d'inscription.
+Le domaine utilise `EventInterface`, sans dépendance à WordPress.
+`Event::create($nom, $typeRessource, $idRessource, $donnees, $correlation, $version)`
+crée un identifiant unique, une date UTC et, par défaut, une corrélation égale à
+l'identifiant. Le constructeur permet de reconstituer une occurrence existante.
+Les données sont un dictionnaire minimal de scalaires finis ou `null`, sans objet
+mutable, secret ni copie systématique de données personnelles. Le nom et la version
+définissent le contrat ; un consommateur doit refuser les versions non prises en charge.
+
+Implémenter `EventSubscriberInterface` avec un identifiant de consommateur stable,
+`getSubscribedEvents()` (noms exacts) et `handle(EventInterface $event)`, puis
+l'inscrire avec `EventRegistry::register()`. Une identité dupliquée est refusée.
+Dans le plugin, le hook WordPress `assomanager_register_events` reçoit ce même
+registre après les migrations et avant le démarrage des modules. Les extensions
+peuvent y inscrire leurs consommateurs avant `core.initialized`.
+
+| Événement émis (version 1) | Ressource | Données |
+|---|---|---|
+| `core.initialized` | `core` / `assomanager` | Dictionnaire vide ; après le démarrage des modules, une fois par requête |
+| `module.activated` | `module` / identifiant du module | Dictionnaire vide ; après changement effectif de l'état persistant |
+| `module.deactivated` | `module` / identifiant du module | Dictionnaire vide ; après changement effectif de l'état persistant |
+
+Les événements métier `member.*`, `membership.*`, `payment.*` et `document.created`
+de la spécification seront émis par leurs modules respectifs, avec des contrats
+documentés et versionnés. Une évolution incompatible exige une nouvelle version.
+Transmettre la corrélation de l'opération aux événements liés.
+
+Les reçus `asm_event_consumptions` mémorisent uniquement une clé opaque du couple
+consommateur/événement et la date UTC de succès, jamais le contenu de l'événement.
+Un verrou MySQL/MariaDB par couple empêche deux exécutions concurrentes, y compris
+réentrantes ; une contention est remontée pour reprise ultérieure. Les succès
+sont ignorés lors d'une nouvelle livraison, même depuis une autre requête.
+Un échec n'enregistre aucun reçu et ne bloque pas les autres consommateurs.
+`EventDispatchException::getFailures()` expose les erreurs par consommateur pour
+une supervision à accès restreint ; son message public ne contient ni données
+métier ni détail d'erreur. Ne pas afficher les exceptions internes aux visiteurs.
+
+**Limites :** aucune file persistante, reprise automatique ou livraison garantie.
+L'appelant doit conserver l'enveloppe (`EventDispatchException::getEvent()`) et
+la redistribuer avec le **même identifiant** après correction ; recréer un événement
+contournerait la déduplication. Les consommateurs doivent aussi rendre leurs effets
+métier idempotents : un arrêt après un effet mais avant le reçu peut le rejouer.
+Publier **après validation de la transaction métier** ; le dispatcher n'annule pas
+un état déjà enregistré lorsqu'un consommateur échoue. Une outbox transactionnelle
+reste nécessaire pour fiabiliser les flux financiers critiques.
+Les reçus sont conservés à la désactivation ; leur purge autoriserait une nouvelle
+exécution et exige donc une politique de maintenance explicite.
+
 ### Standards de code
 
 - **PHP :** [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/),

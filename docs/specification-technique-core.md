@@ -1,6 +1,6 @@
 # AssoManager Core — Spécification technique détaillée du noyau WordPress
 
-ST-CORE-001 | Version 1.0 | Proposition pour validation avant développement
+ST-CORE-001 | Version 1.0 | Proposition ; décisions du §26 consignées dans les ADR
 
 | Paramètre | Valeur |
 |---|---|
@@ -361,9 +361,26 @@ Ces sprints indiquent un ordre de travail, pas une durée contractuelle.
 | CORE-013 | Guide développeur |
 | CORE-014 | Guide installation |
 
-## 26. Décisions techniques à valider
+## 26. Décisions techniques
 
-Architecture modulaire en couches, PSR-4, `$wpdb` et repositories, conteneur léger, interface hybride, REST native, permissions WordPress + politiques, dispatcher, migrations versionnées, stockage privé, tâches abstraites, PHPUnit/Jest/Playwright, Premium indépendant, montants en centimes, UTC et Core autonome. Ce sont des recommandations, pas des décisions déjà approuvées.
+Les recommandations sont retenues, avec les limites et précisions documentées dans les ADR suivants :
+
+1. [Architecture modulaire en couches](adr/0001-architecture-modulaire.md)
+2. [Autoloading PSR-4](adr/0002-autoloading-psr4.md)
+3. [Persistance avec `$wpdb` et repositories](adr/0003-persistance-wpdb.md)
+4. [Conteneur léger](adr/0004-conteneur-leger.md)
+5. [Interface hybride](adr/0005-interface-hybride.md)
+6. [API REST native](adr/0006-api-rest-wordpress.md)
+7. [Capabilities et politiques métier](adr/0007-autorisations.md)
+8. [Dispatcher d'événements](adr/0008-evenements.md)
+9. [Migrations versionnées](adr/0009-migrations.md)
+10. [Stockage privé](adr/0010-stockage-prive.md)
+11. [Tâches planifiées abstraites](adr/0011-taches-planifiees.md)
+12. [Outils de test](adr/0012-strategie-tests.md)
+13. [Premium indépendant](adr/0013-premium-independant.md)
+14. [Montants en centimes entiers](adr/0014-montants-entiers.md)
+15. [Horodatages techniques en UTC](adr/0015-horodatages-utc.md)
+16. [Core autonome](adr/0016-core-autonome.md)
 
 ## 27. Ordre de développement
 

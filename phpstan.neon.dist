@@ -10,6 +10,7 @@ parameters:
 	excludePaths:
 		analyseAndScan:
 			- vendor/*
+			- assomanager/vendor/*
 			- node_modules/*
 			- .git/*
 			- .github/*

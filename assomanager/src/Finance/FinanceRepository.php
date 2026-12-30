@@ -7,8 +7,8 @@
 
 namespace AssoManager\Finance;
 
-use RuntimeException;
 use AssoManager\Members\MembersException;
+use RuntimeException;
 use wpdb;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Finance data must be read without stale cache.
@@ -22,7 +22,7 @@ final class FinanceRepository {
 	public function accounts(): array {
 		$rows = $this->db->get_results(
 			$this->db->prepare(
-				'SELECT a.*, a.opening_balance_cents + COALESCE(SUM(CASE WHEN t.direction = %s THEN t.amount_cents ELSE -t.amount_cents END), 0) AS balance_cents
+				'SELECT a.*, a.opening_balance_cents + COALESCE(SUM(CAST(CASE WHEN t.direction = %s THEN t.amount_cents ELSE -t.amount_cents END AS SIGNED)), 0) AS balance_cents
 				FROM %i a LEFT JOIN %i t ON t.account_id = a.id GROUP BY a.id ORDER BY a.id',
 				'recette',
 				$this->table( 'asm_financial_accounts' ),
@@ -99,6 +99,28 @@ final class FinanceRepository {
 		return is_array( $row ) ? $this->presentTransaction( $row ) : null;
 	}
 
+	/** Change account availability without removing its financial history. */
+	public function setAccountActive( int $id, bool $active ): void {
+		$account = $this->db->get_row(
+			$this->db->prepare(
+				'SELECT active, is_default FROM %i WHERE id = %d FOR UPDATE',
+				$this->table( 'asm_financial_accounts' ),
+				$id
+			),
+			ARRAY_A
+		);
+		$this->check();
+		if ( ! is_array( $account ) ) {
+			throw MembersException::notFound();
+		}
+		if ( ! $active && 1 === (int) $account['is_default'] ) {
+			throw MembersException::conflict( 'asm_default_account_active' );
+		}
+		if ( false === $this->db->update( $this->table( 'asm_financial_accounts' ), array( 'active' => $active ? 1 : 0, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ), array( 'id' => $id ) ) ) {
+			throw new RuntimeException( 'Cannot update finance account.' );
+		}
+	}
+
 	/** Record a confirmed membership payment as an income on the default account. */
 	public function recordMembershipPayment( int $payment_id, int $amount_cents, string $date, ?string $reference ): int {
 		$account_id = $this->db->get_var(
@@ -140,7 +162,16 @@ final class FinanceRepository {
 		);
 		$this->check();
 		if ( null === $account_id ) {
-			throw new RuntimeException( 'Cannot find the finance movement to refund.' );
+			$account_id = $this->db->get_var(
+				$this->db->prepare(
+					'SELECT id FROM %i WHERE active = 1 AND is_default = 1 ORDER BY id LIMIT 1 FOR UPDATE',
+					$this->table( 'asm_financial_accounts' )
+				)
+			);
+			$this->check();
+			if ( null === $account_id ) {
+				throw new RuntimeException( 'Cannot find an account for the refund movement.' );
+			}
 		}
 		return $this->insertTransaction(
 			array(

@@ -48,6 +48,16 @@ final class FinanceController {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/finance/accounts/(?P<id>[1-9][0-9]*)',
+			array(
+				'methods'             => 'PATCH',
+				'callback'            => array( $this, 'setAccountActive' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array( 'active' => array( 'type' => 'boolean', 'required' => true ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/finance/transactions',
 			array(
 				array(
@@ -83,6 +93,21 @@ final class FinanceController {
 	public function createAccount( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$result = $this->guard( fn(): array => $this->finance->createAccount( $this->body( $request ) ) );
 		return $result instanceof WP_Error ? $result : new WP_REST_Response( $result, 201 );
+	}
+
+	/** Change an account's availability without removing its movements. */
+	public function setAccountActive( WP_REST_Request $request ): array|WP_Error {
+		return $this->guard(
+			function () use ( $request ): array {
+				$active = $request['active'];
+				if ( ! is_bool( $active ) ) {
+					throw MembersException::invalid();
+				}
+				$id = (int) $request['id'];
+				$this->finance->setAccountActive( $id, $active );
+				return array( 'id' => $id, 'active' => $active );
+			}
+		);
 	}
 
 	public function transactions( WP_REST_Request $request ): WP_REST_Response|WP_Error {

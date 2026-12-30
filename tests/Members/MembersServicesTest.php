@@ -100,6 +100,13 @@ final class MembersServicesTest extends TestCase {
 		self::assertSame( 0, $this->rows( 'asm_people' ) );
 	}
 
+	public function test_finance_migration_seeds_only_one_default_euro_account(): void {
+		( new CreateFinanceTables( $this->db ) )->up();
+		( new CreateFinanceTables( $this->db ) )->up();
+		self::assertSame( 1, $this->rows( 'asm_financial_accounts' ) );
+		self::assertSame( 'EUR', $this->db->get_var( $this->db->prepare( 'SELECT currency FROM %i WHERE is_default = 1', $this->db->prefix . 'asm_financial_accounts' ) ) );
+	}
+
 	public function test_public_request_creates_a_frozen_request_without_account(): void {
 		[ $type, $id ] = $this->request();
 		$this->memberships->updateType( $type, array( 'default_amount_cents' => 9999 ) );
@@ -237,7 +244,7 @@ final class MembersServicesTest extends TestCase {
 		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
 		$this->pay( $due, 1500, 'payment-key-3' );
 		self::assertSame( 2, $this->rows( 'asm_transactions' ) );
-		self::assertSame( '2000', $this->db->get_var( $this->db->prepare( 'SELECT opening_balance_cents + (SELECT SUM(CASE WHEN direction = %s THEN amount_cents ELSE -amount_cents END) FROM %i WHERE account_id = a.id) FROM %i a WHERE is_default = 1', 'recette', $this->db->prefix . 'asm_transactions', $this->db->prefix . 'asm_financial_accounts' ) ) );
+		self::assertSame( '2000', $this->db->get_var( $this->db->prepare( 'SELECT balance_cents FROM (SELECT a.id, a.is_default, a.opening_balance_cents + COALESCE(SUM(CAST(CASE WHEN t.direction = %s THEN t.amount_cents ELSE -t.amount_cents END AS SIGNED)), 0) AS balance_cents FROM %i a LEFT JOIN %i t ON t.account_id = a.id GROUP BY a.id) AS balances WHERE is_default = 1', 'recette', $this->db->prefix . 'asm_financial_accounts', $this->db->prefix . 'asm_transactions' ) ) );
 		$summary = $this->payments->due( $due );
 		self::assertSame( array( 0, 'payee', 2000 ), array( $summary['balance_cents'], $summary['status'], $summary['paid_cents'] ) );
 		self::assertSame( 'active', $this->memberships->get( $membership )['status'] );
@@ -319,6 +326,20 @@ final class MembersServicesTest extends TestCase {
 					'payment_id'       => 2,
 				)
 			)
+		);
+	}
+
+	public function test_default_account_stays_active_and_nondefault_accounts_can_be_disabled(): void {
+		$this->expectError( 'asm_default_account_active', 409, fn() => $this->finance->setAccountActive( 1, false ) );
+		$account = $this->finance->createAccount( array( 'label' => 'Caisse', 'type' => 'caisse', 'currency' => 'EUR', 'opening_balance_cents' => 0 ) );
+		$this->finance->setAccountActive( $account['id'], false );
+		$accounts = $this->finance->accounts();
+		$account  = array_values( array_filter( $accounts, static fn( array $candidate ): bool => $candidate['id'] === $account['id'] ) )[0];
+		self::assertFalse( $account['active'] );
+		$this->expectError(
+			'asm_invalid_request',
+			400,
+			fn() => $this->finance->createAccount( array( 'label' => 'Dollar', 'type' => 'banque', 'currency' => 'USD', 'opening_balance_cents' => 0, 'is_default' => true ) )
 		);
 	}
 

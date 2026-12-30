@@ -57,6 +57,20 @@ final class FinanceService {
 		);
 	}
 
+	/** Update the enabled state of an account. */
+	public function setAccountActive( int $id, bool $active ): void {
+		$this->access->require( 'asm_manage_payments' );
+		if ( $id < 1 ) {
+			throw MembersException::invalid();
+		}
+		$this->transaction->run(
+			function () use ( $id, $active ): void {
+				$this->finance->setAccountActive( $id, $active );
+				$this->audit->record( 'finance.account.status', $id );
+			}
+		);
+	}
+
 	/** @return array{items:list<array<string, mixed>>,total:int} */
 	public function transactions( int $page, int $per_page ): array {
 		$this->access->require( 'asm_manage_payments' );
@@ -94,7 +108,7 @@ final class FinanceService {
 		$currency = $input['currency'];
 		$opening  = $input['opening_balance_cents'];
 		$default  = $input['is_default'] ?? false;
-		if ( '' === $label || ! is_string( $type ) || ! in_array( $type, self::ACCOUNT_TYPES, true ) || ! is_string( $currency ) || 1 !== preg_match( '/^[A-Z]{3}$/D', $currency ) || ! is_int( $opening ) || abs( $opening ) > self::MAX_AMOUNT_CENTS || ! is_bool( $default ) ) {
+		if ( '' === $label || ! is_string( $type ) || ! in_array( $type, self::ACCOUNT_TYPES, true ) || ! is_string( $currency ) || 1 !== preg_match( '/^[A-Z]{3}$/D', $currency ) || ! is_int( $opening ) || abs( $opening ) > self::MAX_AMOUNT_CENTS || ! is_bool( $default ) || ( $default && 'EUR' !== $currency ) ) {
 			throw MembersException::invalid();
 		}
 		return array(

@@ -162,7 +162,7 @@ s'applique aussi aux lectures : les traitements sans utilisateur doivent
 prévoir explicitement leur contexte d'autorisation. La capacité est accordée
 une fois au rôle administrateur WordPress à l'activation ou lors de la première
 mise à niveau par un administrateur ; son retrait ultérieur est respecté.
-Les autres attributions relèvent du futur gestionnaire de permissions.
+Les autres capacités ne sont pas attribuées automatiquement.
 
 Les secrets ne passent pas par les options : les définir hors du dépôt,
 par exemple dans `wp-config.php`, puis déclarer le nom de la constante avec
@@ -171,6 +171,39 @@ avec `getSecret($moduleId, $cle)`. Une constante absente ou vide provoque une
 erreur. Ne pas exposer cette valeur dans une réponse, un journal ou un audit.
 Cette séparation ne protège pas contre du code PHP tiers déjà exécuté sur le
 serveur. Les données métier structurées restent dans leurs propres tables.
+
+### Permissions et politiques
+
+`PermissionManager` connaît les neuf capacités `asm_*` du Core décrites dans
+la [spécification](docs/specification-technique-core.md#10-permissions-et-autorisations).
+`set($userId, $capacite, true)` les attribue individuellement et
+`set($userId, $capacite, false)` les refuse explicitement, même si un rôle les
+accorde. Seul un utilisateur doté de `asm_manage_settings` peut modifier ces
+droits. Un refus individuel n'est pas une suppression de l'attribution :
+il prime sur les droits hérités du rôle. Les tentatives de modification
+autorisées sont auditées avant écriture, sans enregistrer le nom de la capacité.
+Les fonctions associatives ne donnent aucun droit implicite.
+
+`AuthorizationServiceInterface::can($userId, $action, $ressource)` refuse les
+utilisateurs inexistants, les actions inconnues et les ressources sans politique.
+Sans ressource, une capacité connue est vérifiée auprès de WordPress ; si une
+politique est enregistrée pour cette capacité, la ressource devient obligatoire.
+Avec une ressource, la politique doit l'autoriser et, pour une action portant le
+nom d'une capacité du Core, cette capacité reste également obligatoire.
+Les actions personnelles distinctes, telles que `me.view`, nécessitent une
+politique mais pas de capacité de gestion.
+
+Les modules enregistrent leurs politiques sur l'action
+`assomanager_register_policies` et conservent le service reçu pour leurs
+contrôles serveur. `OwnerPolicy` prend un résolveur de propriétaire confirmé ;
+`SectionPolicy` prend un résolveur de section et un vérificateur de périmètre.
+Ces résolveurs doivent consulter des données fiables côté serveur, jamais un
+propriétaire ou une section fournis par la requête. Une liaison absente ou non
+confirmée doit retourner `null`. Les politiques sont propres à chaque action :
+autoriser la consultation personnelle ne permet ni modification arbitraire,
+ni export. Les futurs services, routes REST, exports et téléchargements doivent
+tous appeler ces contrôles ; les listes doivent aussi filtrer chaque ressource
+selon son périmètre. Aucun module métier ou liaison de compte n'est créé ici.
 
 ### Journal d'audit
 

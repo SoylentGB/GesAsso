@@ -86,6 +86,18 @@ final class AuditTest extends TestCase {
 		self::assertSame( array(), $this->repository->latest() );
 	}
 
+	public function test_permission_attempts_record_only_the_target_and_action(): void {
+		$this->logger->record( 'permission.grant_attempt', 12 );
+		$this->logger->record( 'permission.deny_attempt', 12 );
+		$rows = $this->repository->latest();
+		self::assertCount( 2, $rows );
+		self::assertSame( 'permission.deny_attempt', $rows[0]['event_type'] );
+		self::assertSame( 'user', $rows[0]['entity_type'] );
+		self::assertSame( '12', $rows[0]['entity_id'] );
+		self::assertSame( '{}', $rows[0]['context'] );
+		self::assertSame( 'permission.grant_attempt', $rows[1]['event_type'] );
+	}
+
 	public function test_read_and_purge_require_capability(): void {
 		$this->logger->record( 'settings.update_attempt' );
 		AuditTestState::$allowed = false;

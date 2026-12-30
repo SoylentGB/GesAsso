@@ -14,6 +14,8 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Database\Migrations\CreateMembershipTables;
+use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Events\DatabaseEventConsumptionStore;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
@@ -22,6 +24,18 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
+use AssoManager\Members\Access;
+use AssoManager\Members\AccountLinkService;
+use AssoManager\Members\PortalService;
+use AssoManager\Members\MembershipRepository;
+use AssoManager\Members\MembershipService;
+use AssoManager\Members\PaymentRepository;
+use AssoManager\Members\PaymentService;
+use AssoManager\Members\PersonRepository;
+use AssoManager\Members\PersonService;
+use AssoManager\Members\Transaction;
+use AssoManager\Memberships\DatabaseMembershipTypeRepository;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -39,7 +53,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010003_CreateAuditLogs';
+	public const SCHEMA_VERSION = '202701010005_CreateMembershipTables';
 
 	/**
 	 * Register Core service factories.
@@ -135,6 +149,87 @@ final class ServiceProvider {
 			}
 		);
 		$container->set(
+			PersonService::class,
+			static function ( ContainerInterface $container ): PersonService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid member service configuration.' );
+				}
+				return new PersonService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			MembershipService::class,
+			static function ( ContainerInterface $container ): MembershipService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid membership service configuration.' );
+				}
+				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			AccountLinkService::class,
+			static function ( ContainerInterface $container ): AccountLinkService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid account link service configuration.' );
+				}
+				return new AccountLinkService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			PortalService::class,
+			static function ( ContainerInterface $container ): PortalService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				$memberships   = $container->get( MembershipService::class );
+				$payments      = $container->get( PaymentService::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger || ! $memberships instanceof MembershipService || ! $payments instanceof PaymentService ) {
+					throw new LogicException( 'Invalid portal service configuration.' );
+				}
+				return new PortalService( new PersonRepository( $wpdb ), $memberships, $payments, new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			PaymentService::class,
+			static function ( ContainerInterface $container ): PaymentService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid payment service configuration.' );
+				}
+				// A payments manager may print the association's identity without holding the settings capability.
+				$association = static function (): array {
+					$settings = new SettingsRepository();
+					return array(
+						'association.name'    => $settings->get( 'global', 'association.name' ),
+						'association.address' => $settings->get( 'global', 'association.address' ),
+					);
+				};
+				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
+			}
+		);
+		$container->set(
+			MembershipTypeService::class,
+			static function ( ContainerInterface $container ): MembershipTypeService {
+				global $wpdb;
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid audit service configuration.' );
+				}
+				return new MembershipTypeService( new DatabaseMembershipTypeRepository( $wpdb ), $audit );
+			}
+		);
+		$container->set(
 			MigrationManager::class,
 			static function (): MigrationManager {
 				global $wpdb;
@@ -144,6 +239,8 @@ final class ServiceProvider {
 						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
 						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
+						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
+						'202701010005_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
 					)
 				);
 			}

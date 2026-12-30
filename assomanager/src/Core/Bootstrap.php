@@ -7,17 +7,28 @@
 
 namespace AssoManager\Core;
 
+use AssoManager\Admin\AdminMenu;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
+use AssoManager\Members\AccountLinkService;
+use AssoManager\Members\MembershipService;
+use AssoManager\Members\PortalService;
+use AssoManager\Members\PaymentService;
+use AssoManager\Members\PersonService;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
+use AssoManager\Rest\MembersController;
+use AssoManager\Rest\PaymentsController;
+use AssoManager\Rest\PortalController;
+use AssoManager\Rest\MembershipTypeController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -98,6 +109,31 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
+		$people      = $container->get( PersonService::class );
+		$memberships = $container->get( MembershipService::class );
+		if ( ! $people instanceof PersonService || ! $memberships instanceof MembershipService ) {
+			throw new LogicException( 'Invalid member service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembersController( $people, $memberships, $authorization ), 'register' ) );
+		$payments = $container->get( PaymentService::class );
+		if ( ! $payments instanceof PaymentService ) {
+			throw new LogicException( 'Invalid payment service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new PaymentsController( $payments, $authorization ), 'register' ) );
+		$portal = $container->get( PortalService::class );
+		$links  = $container->get( AccountLinkService::class );
+		if ( ! $portal instanceof PortalService || ! $links instanceof AccountLinkService ) {
+			throw new LogicException( 'Invalid portal service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new PortalController( $portal, $links ), 'register' ) );
+		$types = $container->get( MembershipTypeService::class );
+		if ( ! $types instanceof MembershipTypeService ) {
+			throw new LogicException( 'Invalid membership type service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembershipTypeController( $types ), 'register' ) );
+		if ( is_admin() ) {
+			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
+		}
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

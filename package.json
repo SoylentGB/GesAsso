@@ -8,14 +8,27 @@
 		"node": ">=24 <25"
 	},
 	"scripts": {
-		"lint:js": "eslint . --max-warnings=0"
+		"build": "webpack --mode=production",
+		"start": "webpack --mode=development --watch",
+		"lint:js": "eslint . --max-warnings=0",
+		"test:js": "node --test assomanager/assets/src/lib/"
 	},
 	"prettier": "@wordpress/prettier-config",
 	"devDependencies": {
+		"@babel/core": "^7.29.21",
+		"@wordpress/api-fetch": "^8.4.1",
+		"@wordpress/babel-preset-default": "^10.4.1",
+		"@wordpress/components": "^45.2.1",
+		"@wordpress/dependency-extraction-webpack-plugin": "^8.0.1",
+		"@wordpress/element": "^10.4.1",
 		"@wordpress/eslint-plugin": "^30.0.1",
+		"@wordpress/i18n": "^7.4.1",
 		"@wordpress/prettier-config": "^5.4.1",
+		"babel-loader": "^10.1.1",
 		"eslint": "^9.39.5",
 		"prettier": "^3.10.3",
-		"typescript": "~6.0.3"
+		"typescript": "~6.0.3",
+		"webpack": "^5.114.5",
+		"webpack-cli": "^8.0.0"
 	}
 }

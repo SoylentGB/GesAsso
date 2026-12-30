@@ -16,8 +16,14 @@
 		<testsuite name="Files">
 			<directory>tests/Files</directory>
 		</testsuite>
+		<testsuite name="Members">
+			<directory>tests/Members</directory>
+		</testsuite>
 		<testsuite name="REST">
 			<directory>tests/Rest</directory>
+		</testsuite>
+		<testsuite name="Memberships">
+			<directory>tests/Memberships</directory>
 		</testsuite>
 	</testsuites>
 </phpunit>

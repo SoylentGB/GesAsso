@@ -22,6 +22,8 @@ final class AuditLogger {
 		'permission.grant_attempt'  => array( 'user', 'grant_attempt' ),
 		'permission.deny_attempt'   => array( 'user', 'deny_attempt' ),
 		'file.download_attempt'     => array( 'file', 'download_attempt' ),
+		'membership_type.create_attempt' => array( 'membership_type', 'create_attempt' ),
+		'membership_type.update_attempt' => array( 'membership_type', 'update_attempt' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

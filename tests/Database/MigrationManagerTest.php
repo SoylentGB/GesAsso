@@ -42,7 +42,7 @@ final class MigrationManagerTest extends TestCase {
 
 	/** Remove only this test's tables. */
 	protected function tearDown(): void {
-		foreach ( array( 'asm_modules', 'asm_event_consumptions', 'asm_audit_logs', 'asm_migrations', 'partial_ddl' ) as $suffix ) {
+		foreach ( array( 'asm_modules', 'asm_event_consumptions', 'asm_audit_logs', 'asm_membership_types', 'asm_migrations', 'partial_ddl' ) as $suffix ) {
 			$this->db->query( $this->db->prepare( 'DROP TABLE IF EXISTS %i', $this->db->prefix . $suffix ) );
 		}
 		$this->db->close();

@@ -14,6 +14,7 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Events\DatabaseEventConsumptionStore;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
@@ -39,7 +40,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010003_CreateAuditLogs';
+	public const SCHEMA_VERSION = '202701010004_CreateMembershipTypes';
 
 	/**
 	 * Register Core service factories.
@@ -144,6 +145,7 @@ final class ServiceProvider {
 						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
 						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
+						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
 					)
 				);
 			}

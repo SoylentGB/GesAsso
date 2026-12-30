@@ -7,6 +7,7 @@
 
 namespace AssoManager\Core;
 
+use AssoManager\Audit\AuditLogger;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
@@ -18,6 +19,7 @@ use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
+use AssoManager\Rest\MembershipTypeController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -98,6 +100,12 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
+		global $wpdb;
+		$audit = $container->get( AuditLogger::class );
+		if ( ! $audit instanceof AuditLogger ) {
+			throw new LogicException( 'Invalid audit service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembershipTypeController( $wpdb, $audit ), 'register' ) );
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

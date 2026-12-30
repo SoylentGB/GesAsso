@@ -1,6 +1,6 @@
 # AssoManager — Plan d'organisation du développement
 
-Dérivé du [cahier des charges V2](cahier-des-charges-v2.md) (§22-25, 27) et de la [spécification technique du Core](specification-technique-core.md) (§23-27). Document vivant : les durées ne sont pas estimées avant la conception détaillée du MVP.
+Dérivé du [cahier des charges V2](cahier-des-charges-v2.md) (§22-25, 27) et de la [spécification technique du Core](specification-technique-core.md) (§23-28). Document vivant : les durées ne sont pas estimées avant la conception détaillée du MVP.
 
 ## 1. Principes
 
@@ -44,9 +44,67 @@ Le **MVP** correspond aux phases 1 à 3 (cahier §22).
 | C | 5, 6, 8, 9 | Permissions, API REST, fichiers privés, administration | CORE-006, 007, 010, 011 |
 | D | 10 | Tests, documentation, module de démonstration, compatibilité Premium | CORE-002, 012, 013, 014 |
 
-Prochaine étape immédiate : plan d'implémentation détaillé du **Lot A**.
-
 Critères de sortie : ST-CORE-001 §24 (installation idempotente, migrations, cycles de dépendances refusés, REST et fichiers sécurisés, audit, désactivation sans perte, tests critiques verts).
+
+### 4.1. Lot A — périmètre et ordre d'implémentation
+
+Ce plan prépare CORE-001, CORE-003 et CORE-004 ; il ne signifie pas que le Core est déjà installable ou que les critères de sortie de la phase 1 sont acquis. Les contrats et l'arborescence suivent [ST-CORE-001 §4-7](specification-technique-core.md#4-arborescence-du-plugin) et les ADR [PSR-4](adr/0002-autoloading-psr4.md), [conteneur](adr/0004-conteneur-leger.md) et [tests](adr/0012-strategie-tests.md).
+
+| Ordre | Travail | Résultat attendu |
+|---|---|---|
+| 1 | Squelette et entrée | Plugin `assomanager/`, métadonnées, prérequis, autoloading et branchement WordPress sans logique métier |
+| 2 | Composition | Bootstrap, application, conteneur et enregistrement explicite des services |
+| 3 | Modules | Contrat, manifeste, registre, validation des dépendances et cycle de vie |
+| 4 | Vérification | Premiers tests unitaires et d'intégration, contrôles qualité et documentation des commandes |
+
+**Limites :** pas de modules métier, migrations, tables, rôles, API REST, interface ou gestion de licence dans ce lot. Le contrat de stockage de l'état des modules est prévu ici, mais son implémentation persistante via `asm_modules` relève du lot B. Les tests du lot A utilisent un stockage en mémoire : ils ne démontrent ni persistance entre requêtes ni installation complète. Les contrôles d'accès aux futures opérations d'administration relèvent du lot C ; aucune route publique de modification de l'état n'est exposée au lot A. Le Core doit fonctionner sans Premium.
+
+### 4.2. Fichiers et démarrage
+
+| Chemin depuis la racine | Responsabilité au lot A |
+|---|---|
+| `assomanager/assomanager.php` | En-tête WordPress, vérification des prérequis, chargement de l'autoloader, hooks et lancement ; aucune logique métier |
+| `assomanager/composer.json` | Mapping PSR-4 `"AssoManager\\": "src/"` et dépendances d'exécution éventuelles ; autoloader généré et inclus dans l'artefact distribuable |
+| `assomanager/src/Core/{Bootstrap,Application,Container,ServiceProvider}.php` et `Core/Contracts/ContainerInterface.php` | Assemblage et démarrage du Core |
+| `assomanager/src/Modules/{ModuleInterface,ModuleManifest,ModuleRegistry,ModuleManager}.php` | Contrats, catalogue et cycle de vie des modules |
+| `assomanager/src/Modules/ModuleStateStoreInterface.php` | Contrat d'accès à l'état activé ; substitut mémoire dans les tests, adaptateur persistant au lot B |
+| `assomanager/phpunit.xml.dist`, `assomanager/tests/{Unit,Integration}/` | Configuration PHPUnit et premiers tests ; fixtures de modules dans les tests uniquement |
+
+Le Composer racine reste l'outillage du dépôt ; le Composer du plugin produit l'autoloader livré avec celui-ci. Documenter les commandes de génération et de test lors de l'implémentation, sans versionner `vendor/`. Vérifier aussi le chargement depuis un artefact avec son autoloader, pas seulement depuis l'arbre de développement.
+
+L'entrée, compatible syntaxiquement avec les environnements qu'elle doit refuser, vérifie les versions PHP et WordPress de la [matrice](cahier-des-charges-v2.md#211-matrice-de-compatibilité), l'absence de multisite et la présence de l'autoloader avant de charger les classes PHP 8.3. En cas d'échec, ne pas démarrer ni laisser de fatal error : signaler une erreur administrateur et refuser l'activation. Pour une activation réseau ou par site en multisite, refuser de même. Sur un site compatible, enregistrer les hooks WordPress une seule fois, puis lancer au moment approprié : composition → découverte et validation des modules → enregistrement de tous les modules retenus → démarrage de ceux-ci dans l'ordre des dépendances. Les hooks d'activation et de désactivation du lot A ne créent ni ne suppriment de données ; leur répétition ne doit pas produire d'effets supplémentaires.
+
+### 4.3. Contrats et cycle de vie
+
+**Conteneur.** Implémenter `ContainerInterface::get(string $id): object` et `has(string $id): bool` conformément à ST-CORE-001 §6. Le `ServiceProvider` déclare explicitement les fabriques et leurs dépendances ; le conteneur met en cache les instances de services par identifiant, signale les identifiants inconnus, les définitions dupliquées et les cycles de construction par une erreur explicite. Pas d'autowiring magique, de service locator universel ni de singleton métier. Les services reçoivent leurs dépendances au constructeur et restent substituables en test.
+
+**Manifeste et découverte.** Chaque module de confiance placé dans `assomanager/modules/<id>/` fournit un `manifest.json` et une classe implémentant `ModuleInterface` (`getId`, `getVersion`, `register`, `boot`). Découvrir ces manifestes locaux par chemin trié, sans charger de chemin ou de classe fourni par une requête utilisateur ; les fixtures utilisent le même contrat. Le manifeste est un objet JSON avec :
+
+| Champ | Format |
+|---|---|
+| `id` | Identifiant stable en minuscules, chiffres et tirets, identique au nom du répertoire |
+| `name`, `description` | Chaînes non vides |
+| `version`, `required_core` | Versions numériques `major.minor.patch` ; `required_core` est la version minimale du Core |
+| `dependencies` | Liste d'identifiants de modules, sans doublons |
+| `edition` | `free` ou `premium` |
+| `default_enabled` | Booléen |
+| `capabilities` | Liste de noms de capacités non vides, sans doublons |
+| `class` | Nom complet de la classe du module, chargeable par un autoloader de confiance |
+
+Valider la structure, les types, les valeurs, l'unicité de l'identifiant et la compatibilité avec la version du Core avant l'enregistrement ; vérifier que la classe implémente le contrat et que son identifiant et sa version correspondent au manifeste. Rejeter les versions ou contraintes non prises en charge. Les points d'extension Premium restent publics et versionnés, sans dépendance du Core envers Premium.
+
+**Registre et gestionnaire.** Le registre conserve les modules validés par identifiant et fournit un ordre de découverte déterministe ; le gestionnaire résout le graphe avant tout `register` ou `boot`. Rejeter avec une erreur exploitable les identifiants dupliqués, dépendances absentes ou désactivées, auto-dépendances et cycles, sans démarrage partiel dû à un graphe invalide. Un tri topologique place chaque dépendance avant ses dépendants ; enregistrer tous les modules retenus avant de les démarrer dans ce même ordre. Les erreurs d'un module ne doivent pas être silencieuses.
+
+Le stockage d'état distingue absence d'état enregistré et état explicite : appliquer `default_enabled` uniquement en l'absence d'état. L'activation vérifie les dépendances avant toute modification ; la désactivation refuse un module fondamental ou encore requis par un module actif, sans suppression de données ou de paramètres. Définir explicitement la liste des modules fondamentaux côté Core plutôt que de faire confiance à une déclaration d'un module tiers. Une opération répétée est sans effet supplémentaire ; un refus laisse l'état inchangé. Au lot A, les changements d'état ne sont exercés qu'avec le substitut mémoire ; aucun changement durable n'est proposé à l'utilisateur. Une fois la persistance du lot B disponible, le changement prend effet au prochain démarrage ; ne pas prétendre défaire des hooks déjà enregistrés pendant la requête.
+
+### 4.4. Premiers tests et critères de sortie du lot A
+
+- **Unitaires PHPUnit, sans WordPress :** résolution et réutilisation des services, inconnus, doublons et cycles du conteneur ; validation de chaque champ du manifeste, doublons et incompatibilités ; graphe linéaire et ramifié, dépendance absente ou inactive, auto-cycle et cycle indirect ; ordre `register`/`boot` et absence d'appel pour un graphe invalide.
+- **État des modules :** valeur par défaut seulement sans état enregistré, activation et désactivation répétées, refus d'une dépendance inactive, d'un module fondamental ou requis ; état inchangé en cas de refus et données conservées. Utiliser un substitut mémoire, sans conclure à une persistance SQL.
+- **Intégration WordPress :** chargement et activation sur installation compatible, répétition des hooks, désactivation sans suppression ; prérequis et autoloader manquants, multisite et activation réseau refusés sans erreur fatale ; démarrage autonome sans Premium. Vérifier également l'artefact de distribution. Exécuter les combinaisons applicables de la matrice avant de revendiquer leur compatibilité.
+- **Qualité :** configurer PHPUnit avec les premières sources et intégrer les commandes ciblées à la CI existante ; conserver `composer validate --strict`, `composer check` et les contrôles existants. Documenter l'installation des dépendances, les commandes de test et les résultats effectivement vérifiés.
+
+Le lot A est terminé lorsque ces cas passent, que les contrats et erreurs sont documentés et que l'autoloader livré fonctionne. La persistance réelle des états, les migrations et les critères de sécurité REST/fichiers restent des critères des lots suivants, pas des résultats supposés de ce lot.
 
 ## 5. Phase 2-3 — MVP (cahier §22)
 

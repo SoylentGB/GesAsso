@@ -25,6 +25,8 @@ final class FinanceControllerTest extends TestCase {
 		self::assertArrayHasKey( '/finance/accounts', RestTestState::$routes );
 		self::assertArrayHasKey( '/finance/accounts/(?P<id>[1-9][0-9]*)', RestTestState::$routes );
 		self::assertArrayHasKey( '/finance/transactions', RestTestState::$routes );
+		self::assertArrayHasKey( '/finance/annual-summary', RestTestState::$routes );
+		self::assertArrayHasKey( '/finance/annual-export', RestTestState::$routes );
 		foreach ( RestTestState::$routes as $registrations ) {
 			foreach ( $registrations as $route_registration ) {
 				$endpoints = isset( $route_registration['permission_callback'] )

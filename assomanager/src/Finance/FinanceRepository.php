@@ -70,6 +70,63 @@ final class FinanceRepository {
 		);
 	}
 
+	/**
+	 * Summarize income and expenses by currency and category for one calendar year.
+	 *
+	 * @return list<array{currency:string,direction:string,category:?string,movement_count:int,amount_cents:int}>
+	 */
+	public function annualSummary( int $year ): array {
+		$rows = $this->db->get_results(
+			$this->db->prepare(
+				'SELECT a.currency, t.direction, t.category, COUNT(*) AS movement_count, SUM(t.amount_cents) AS amount_cents
+				FROM %i t INNER JOIN %i a ON a.id = t.account_id
+				WHERE t.transaction_date >= %s AND t.transaction_date < %s
+				GROUP BY a.currency, t.direction, t.category
+				ORDER BY a.currency, t.direction, t.category',
+				$this->table( 'asm_transactions' ),
+				$this->table( 'asm_financial_accounts' ),
+				sprintf( '%04d-01-01', $year ),
+				sprintf( '%04d-01-01', $year + 1 )
+			),
+			ARRAY_A
+		);
+		$this->check();
+		return array_map(
+			static fn( array $row ): array => array(
+				'currency'       => (string) $row['currency'],
+				'direction'      => (string) $row['direction'],
+				'category'       => null === $row['category'] ? null : (string) $row['category'],
+				'movement_count' => (int) $row['movement_count'],
+				'amount_cents'   => (int) $row['amount_cents'],
+			),
+			is_array( $rows ) ? $rows : array()
+		);
+	}
+
+	/**
+	 * Return the movements to export for one calendar year.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public function annualTransactions( int $year ): array {
+		$rows = $this->db->get_results(
+			$this->db->prepare(
+				'SELECT t.transaction_date, t.reference, t.description, t.direction, t.amount_cents, a.currency, a.label AS account_label,
+					t.category, t.project, t.section, t.document_id
+				FROM %i t INNER JOIN %i a ON a.id = t.account_id
+				WHERE t.transaction_date >= %s AND t.transaction_date < %s
+				ORDER BY t.transaction_date, t.id',
+				$this->table( 'asm_transactions' ),
+				$this->table( 'asm_financial_accounts' ),
+				sprintf( '%04d-01-01', $year ),
+				sprintf( '%04d-01-01', $year + 1 )
+			),
+			ARRAY_A
+		);
+		$this->check();
+		return is_array( $rows ) ? $rows : array();
+	}
+
 	/** @param array<string, mixed> $data Validated movement fields. */
 	public function insertManualTransaction( array $data ): int {
 		$active = $this->db->get_var(

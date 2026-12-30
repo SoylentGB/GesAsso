@@ -8,6 +8,12 @@ Les fonctions suivantes sont réservées à PREMIUM : budgets prévisionnels, su
 
 La présente livraison du Core couvre les comptes et mouvements simples ainsi que leur alimentation automatique par les paiements de cotisations. Elle ne prétend pas fournir les fonctions Premium ni une conformité comptable ou réglementaire.
 
+## ASM-07 — comptabilité simplifiée FREE
+
+Le niveau FREE expose une synthèse par année civile des recettes et dépenses, répartie par devise et catégorie, ainsi qu'un export CSV des mouvements datés dans cette année. La synthèse ne mélange pas les devises. Les montants exportés sont en centimes ; les cellules textuelles sont neutralisées contre l'interprétation comme formule de tableur. Ces rapports utilisent les mouvements existants et ne créent pas d'écritures comptables.
+
+Les routes authentifiées `GET /assomanager/v1/finance/annual-summary?year=YYYY` et `GET /assomanager/v1/finance/annual-export?year=YYYY` restent soumises à la capacité de gestion des paiements. La partie double, le grand livre, la balance et la migration vers une comptabilité Premium ne sont pas inclus. Aucun historique comptable n'est inventé et aucune conformité comptable ou réglementaire n'est revendiquée ; toute promesse de conformité nécessite la validation préalable d'un professionnel compétent.
+
 ## Proposition de règles métier — budgets
 
 - Un budget est rattaché à un exercice (dates inclusives), et peut être annuel ou lié à un projet, une activité ou une section. Les bornes d’exercice doivent être valides et ne peuvent pas être modifiées après la première affectation de mouvements.

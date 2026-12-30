@@ -76,6 +76,26 @@ final class FinanceController {
 				),
 			)
 		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/finance/annual-summary',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'annualSummary' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array( 'year' => array( 'type' => 'integer', 'required' => true, 'minimum' => 1900 ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/finance/annual-export',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'annualExport' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array( 'year' => array( 'type' => 'integer', 'required' => true, 'minimum' => 1900 ) ),
+			)
+		);
 	}
 
 	/** Require authentication; the service checks the effective finance capability. */
@@ -118,6 +138,24 @@ final class FinanceController {
 				$response = new WP_REST_Response( $result['items'] );
 				$response->header( 'X-WP-Total', (string) $result['total'] );
 				$response->header( 'X-WP-TotalPages', (string) (int) ceil( $result['total'] / max( 1, $per_page ) ) );
+				return $response;
+			}
+		);
+	}
+
+	public function annualSummary( WP_REST_Request $request ): array|WP_Error {
+		return $this->guard( fn(): array => $this->finance->annualSummary( (int) $request['year'] ) );
+	}
+
+	public function annualExport( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return $this->guard(
+			function () use ( $request ): WP_REST_Response {
+				$year = (int) $request['year'];
+				$csv  = $this->finance->annualCsv( $year );
+				$response = new WP_REST_Response( $csv );
+				$response->header( 'Content-Type', 'text/csv; charset=utf-8' );
+				$response->header( 'Content-Disposition', sprintf( 'attachment; filename="assomanager-finances-%04d.csv"', $year ) );
+				$response->header( 'Cache-Control', 'private, no-store' );
 				return $response;
 			}
 		);

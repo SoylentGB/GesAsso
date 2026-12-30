@@ -205,6 +205,10 @@ Namespace : `/wp-json/assomanager/v1/`. Contrôleurs dédiés, `permission_callb
 | GET | `/me` | Utilisateur courant |
 | GET | `/me/permissions` | Permissions effectives |
 
+Les routes système, modules et paramètres exigent `asm_manage_settings` ; `/me` et `/me/permissions` exigent une session authentifiée. La liste des modules accepte `page` (défaut 1) et `per_page` (défaut 10, maximum 100) et renvoie `X-WP-Total` et `X-WP-TotalPages`. Les modifications de modules prennent effet au prochain démarrage du Core.
+
+`GET /settings` retourne les paramètres globaux non secrets enregistrés, avec `null` pour les valeurs absentes. `PATCH /settings` accepte un objet JSON dont les clés sont les identifiants de paramètres enregistrés (par exemple `{"association.name":"Mon association"}`). Tous les champs sont validés avant les écritures ; les clés inconnues, les secrets et les types incorrects sont refusés. Une erreur de stockage peut interrompre une modification après certaines écritures.
+
 Exemple d'erreur :
 
 ```json

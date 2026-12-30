@@ -12,10 +12,14 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
+use AssoManager\Modules\ModuleRegistry;
+use AssoManager\Rest\CoreController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
+use AssoManager\Settings\SettingsManager;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -79,6 +83,13 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid module manager configuration.' );
 		}
 		$manager->boot();
+		$modules  = $container->get( ModuleRegistry::class );
+		$settings = $container->get( SettingsManager::class );
+		if ( ! $modules instanceof ModuleRegistry || ! $settings instanceof SettingsManager ) {
+			throw new LogicException( 'Invalid REST service configuration.' );
+		}
+		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
+		add_action( 'rest_api_init', array( $rest, 'register' ) );
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

@@ -10,6 +10,8 @@ ST-CORE-001 | Version 1.0 | Proposition ; décisions du §26 consignées dans le
 | Référence | AssoManager, [cahier des charges V2](cahier-des-charges-v2.md) |
 | Périmètre | Une association par installation WordPress |
 
+Le multisite WordPress n'est pas pris en charge pour la première version, en activation réseau comme par site ; voir les [arbitrages produit](cahier-des-charges-v2.md#27-arbitrages-produit).
+
 ## 1. Objectif du document
 
 Définir la fondation technique stable des 13 modules : installation, configuration, modules, services communs, autorisations, persistance, API REST, événements, migrations, audit et maintenance. Le noyau technique est distinct des modules métiers gratuits.

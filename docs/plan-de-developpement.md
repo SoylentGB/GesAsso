@@ -31,7 +31,7 @@ Le **MVP** correspond aux phases 1 à 3 (cahier §22).
 
 - [x] Valider les décisions techniques de [ST-CORE-001 §26](specification-technique-core.md#26-décisions-techniques) (voir les ADR associés)
 - [x] Fixer la matrice de versions WordPress / PHP / MySQL-MariaDB (voir [cahier §21.1](cahier-des-charges-v2.md#211-matrice-de-compatibilité))
-- [ ] Trancher les points ouverts (cahier §27) : distribution WordPress.org, paiement prioritaire (HelloAsso/Stripe), licence par installation, multisite, PWA
+- [x] Trancher les points ouverts : nom, distribution, paiement prioritaire, licence Premium, multisite et PWA (voir [cahier §27](cahier-des-charges-v2.md#27-arbitrages-produit))
 - [ ] Spécifier détaillément le MVP (entités, tables, endpoints, permissions, critères d'acceptation)
 - [ ] Choisir licence du code et conventions (PHPCS WordPress, PHPStan, ESLint)
 
@@ -65,7 +65,7 @@ Modules : ASM-01 (administration), ASM-02 (adhérents), ASM-03 (cotisations), AS
 | 6 | ASM-08 Événements, ASM-10 Documents | Mixte |
 | 7 | ASM-04 Intranet, ASM-09 Communication | Mixte |
 | 8 | ASM-11 Gouvernance, ASM-12 Bénévolat | PREMIUM |
-| 9 | ASM-13 Automatisations, licences, paiement en ligne | PREMIUM |
+| 9 | ASM-13 Automatisations, licences, paiement en ligne (HelloAsso prioritaire, sous réserve de faisabilité) | PREMIUM |
 
 ## 7. Organisation du dépôt
 

@@ -33,7 +33,7 @@ Le **MVP** correspond aux phases 1 à 3 (cahier §22).
 - [x] Fixer la matrice de versions WordPress / PHP / MySQL-MariaDB (voir [cahier §21.1](cahier-des-charges-v2.md#211-matrice-de-compatibilité))
 - [x] Trancher les points ouverts : nom, distribution, paiement prioritaire, licence Premium, multisite et PWA (voir [cahier §27](cahier-des-charges-v2.md#27-arbitrages-produit))
 - [ ] Valider la spécification détaillée du MVP (§5 : entités, tables, endpoints, permissions, critères d'acceptation)
-- [ ] Choisir licence du code et conventions (PHPCS WordPress, PHPStan, ESLint)
+- [x] Choisir licence du code et conventions (PHPCS WordPress, PHPStan, ESLint) : GPL-3.0-only et [outillage/CI](../README.md#développement-et-conventions)
 
 ## 4. Phase 1 — Core (lots de ST-CORE-001 §23, §27)
 

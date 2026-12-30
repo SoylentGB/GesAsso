@@ -1,0 +1,17 @@
+includes:
+	- vendor/szepeviktor/phpstan-wordpress/extension.neon
+
+parameters:
+	level: 6
+	phpVersion: 80300
+	paths:
+		- .
+	tmpDir: .cache/phpstan
+	excludePaths:
+		analyseAndScan:
+			- vendor/*
+			- node_modules/*
+			- .git/*
+			- .github/*
+			- assets/build/*
+			- .cache/*

@@ -1,0 +1,27 @@
+{
+	"name": "soylentgb/gesasso",
+	"description": "AssoManager, module WordPress de gestion associative.",
+	"type": "wordpress-plugin",
+	"license": "GPL-3.0-only",
+	"require": {
+		"php": "^8.3"
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		},
+		"sort-packages": true
+	},
+	"scripts": {
+		"lint:php": "phpcs --standard=phpcs.xml.dist",
+		"analyse": "phpstan analyse --configuration=phpstan.neon.dist --no-progress",
+		"check": "if [ -n \"$(find . -type d \\( -name vendor -o -name node_modules -o -name .git -o -name .github -o -name .cache -o -path ./assets/build \\) -prune -o -type f -name '*.php' -print -quit)\" ]; then composer lint:php && composer analyse; else echo 'No PHP source files yet; PHPCS and PHPStan skipped.'; fi"
+	},
+	"require-dev": {
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.2.1",
+		"php-stubs/wordpress-stubs": "~7.0.0",
+		"phpstan/phpstan": "^2.4.1",
+		"szepeviktor/phpstan-wordpress": "^2.0.6",
+		"wp-coding-standards/wpcs": "^3.4.1"
+	}
+}

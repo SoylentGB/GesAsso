@@ -7,3 +7,80 @@ Module WorPress de gestion d'une association loi 1901.
 - [Spécification technique du Core](docs/specification-technique-core.md)
 - [Plan d'organisation du développement](docs/plan-de-developpement.md)
 - [Matrice de compatibilité WordPress / PHP / MySQL-MariaDB](docs/cahier-des-charges-v2.md#211-matrice-de-compatibilité)
+
+## Développement et conventions
+
+Prérequis : PHP 8.3 minimum (branches prises en charge : 8.3, 8.4, 8.5), Composer 2,
+extensions PHP `mbstring` et `xml`, Node.js 24 LTS et npm. Exécuter les commandes
+depuis la racine du dépôt, dans un shell POSIX (Linux, macOS ou WSL).
+
+```sh
+composer install
+npm ci --ignore-scripts
+composer validate --strict
+composer check
+npm run lint:js
+composer audit --locked
+npm audit
+```
+
+Les fichiers `composer.lock` et `package-lock.json` sont versionnés pour utiliser
+les mêmes dépendances en local et en CI. Ne pas versionner `vendor/`,
+`node_modules/`, les caches ou les fichiers générés.
+
+### Standards de code
+
+- **PHP :** [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/),
+  appliqués par PHPCS (`phpcs.xml.dist`, commande `composer lint:php`).
+  Seule la règle `WordPress.Files.FileName` est écartée pour permettre les fichiers
+  de classes en PascalCase conformes à l'[ADR PSR-4](docs/adr/0002-autoloading-psr4.md).
+  Les namespaces commencent par `AssoManager`, les symboles globaux utilisent
+  `assomanager_` ou `asm_` et le domaine de traduction est `assomanager`.
+- **Analyse statique :** PHPStan **niveau 6**, syntaxe PHP 8.3,
+  extension `szepeviktor/phpstan-wordpress` et stubs WordPress 7.0
+  (`phpstan.neon.dist`, commande `composer analyse`). Typer les paramètres,
+  retours et propriétés ; préciser les collections par PHPDoc lorsque nécessaire.
+  Ne pas ajouter de baseline ni masquer globalement les erreurs pour faire passer la CI.
+- **JavaScript / JSX :** configuration recommandée de
+  `@wordpress/eslint-plugin` (React, accessibilité et internationalisation),
+  avec Prettier et le domaine `assomanager` (`eslint.config.mjs`).
+  `npm run lint:js -- --fix` applique les corrections automatiques.
+  TypeScript est une dépendance d'outillage du preset, pas un choix de langage imposé.
+- **Éditeur :** UTF-8, fins de ligne LF, tabulations pour le code et espaces pour
+  YAML/Markdown, selon `.editorconfig`.
+- **Sécurité :** vérifier les capacités côté serveur, valider les entrées,
+  échapper les sorties et préparer les requêtes SQL. Ne jamais committer de secret.
+  Toute dérogation locale à une règle doit être limitée et justifiée.
+
+Les contrôles couvrent le code du dépôt, y compris les futurs tests ; dépendances,
+caches et bundles `assets/build/` sont exclus. Le dépôt ne contient pas encore
+de source PHP : `composer check` le signale et n'exécute PHPCS/PHPStan qu'à partir
+du premier fichier PHP. Les commandes individuelles nécessitent des sources.
+ESLint contrôle déjà sa configuration et détectera les futurs fichiers JS/JSX.
+
+### Intégration continue et définition de « terminé »
+
+Le workflow [Qualité](.github/workflows/quality.yml) s'exécute sur chaque push et
+pull request : validation Composer, installation depuis les lockfiles, audits
+des dépendances, PHPCS et PHPStan sur PHP 8.3/8.4/8.5, ESLint sur Node.js 24.
+Les erreurs et avertissements de style doivent être corrigés avant intégration.
+Configurer les contrôles `PHP 8.3`, `PHP 8.4`, `PHP 8.5` et `JavaScript` comme
+obligatoires dans la protection de la branche principale.
+
+Cette CI d'outillage ne remplace pas les tests fonctionnels : ajouter les tests
+unitaires, d'intégration et de sécurité avec chaque fonctionnalité, puis les
+parcours E2E critiques selon l'[ADR tests](docs/adr/0012-strategie-tests.md).
+Les suites PHPUnit/Jest/Playwright et le build `@wordpress/scripts` seront
+configurés avec les premières sources ; aucun test applicatif n'existe à ce stade.
+La matrice WordPress × PHP × MySQL/MariaDB du cahier des charges reste obligatoire
+pour les futurs tests d'intégration ; ce workflow ne prétend pas encore la couvrir.
+Voir la [définition de « terminé »](docs/plan-de-developpement.md#9-définition-de--terminé-).
+
+## Licence du code
+
+Le code de ce dépôt est sous **GNU GPL version 3 uniquement**
+(`GPL-3.0-only`), conformément au fichier [LICENSE](LICENSE) existant.
+Conserver cette licence et utiliser ce même identifiant dans les métadonnées et
+les en-têtes des futurs fichiers source.
+La licence du code est distincte de l'activation commerciale du produit Premium,
+qui ne conditionne jamais l'utilisation du Core gratuit.

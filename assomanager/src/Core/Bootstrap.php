@@ -7,17 +7,20 @@
 
 namespace AssoManager\Core;
 
+use AssoManager\Admin\AdminMenu;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
+use AssoManager\Memberships\MembershipTypeService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
+use AssoManager\Rest\MembershipTypeController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -98,6 +101,14 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
+		$types = $container->get( MembershipTypeService::class );
+		if ( ! $types instanceof MembershipTypeService ) {
+			throw new LogicException( 'Invalid membership type service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembershipTypeController( $types ), 'register' ) );
+		if ( is_admin() ) {
+			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
+		}
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

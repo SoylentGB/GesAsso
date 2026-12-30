@@ -37,6 +37,8 @@ final class SettingsManager {
 		$this->register( 'global', 'general.currency', 'string', static fn( string $value ): bool => 1 === preg_match( '/^[A-Z]{3}$/D', $value ) );
 		$this->register( 'global', 'general.timezone', 'string', static fn( string $value ): bool => in_array( $value, timezone_identifiers_list(), true ) );
 		$this->register( 'global', 'memberships.default_duration', 'integer', static fn( int $value ): bool => $value > 0 );
+		$this->register( 'global', 'general.fiscal_year_start', 'string', static fn( string $value ): bool => 1 === preg_match( '/^(\d{2})-(\d{2})$/D', $value, $parts ) && checkdate( (int) $parts[1], (int) $parts[2], 2024 ) );
+		$this->register( 'global', 'installation.completed', 'boolean' );
 		$this->register( 'global', 'security.audit_enabled', 'boolean' );
 	}
 

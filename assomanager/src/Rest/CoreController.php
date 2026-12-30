@@ -172,7 +172,16 @@ final class CoreController {
 			return $this->error( 'asm_invalid_settings', 'Expected a JSON object.', 400 );
 		}
 		try {
-			$this->settings->setAll( 'global', get_object_vars( $body ) );
+			$changes = get_object_vars( $body );
+			if ( true === ( $changes['installation.completed'] ?? null ) ) {
+				$merged = array_merge( $this->settings->getAll( 'global' ), $changes );
+				foreach ( array( 'association.name', 'association.email' ) as $required ) {
+					if ( ! is_string( $merged[ $required ] ?? null ) || '' === trim( $merged[ $required ] ) ) {
+						return $this->error( 'asm_invalid_settings', 'Association name and email are required to complete the installation.', 400 );
+					}
+				}
+			}
+			$this->settings->setAll( 'global', $changes );
 			return $this->settings->getAll( 'global' );
 		} catch ( InvalidArgumentException $error ) {
 			return $this->error( 'asm_invalid_settings', 'Invalid or unknown setting.', 400 );

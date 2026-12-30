@@ -7,7 +7,11 @@
 
 namespace AssoManager\Core;
 
+<<<<<<< HEAD
 use AssoManager\Admin\AdminMenu;
+=======
+use AssoManager\Audit\AuditLogger;
+>>>>>>> origin/main
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
@@ -101,6 +105,7 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
+<<<<<<< HEAD
 		$types = $container->get( MembershipTypeService::class );
 		if ( ! $types instanceof MembershipTypeService ) {
 			throw new LogicException( 'Invalid membership type service configuration.' );
@@ -109,6 +114,14 @@ final class Bootstrap {
 		if ( is_admin() ) {
 			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
 		}
+=======
+		global $wpdb;
+		$audit = $container->get( AuditLogger::class );
+		if ( ! $audit instanceof AuditLogger ) {
+			throw new LogicException( 'Invalid audit service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new MembershipTypeController( $wpdb, $audit ), 'register' ) );
+>>>>>>> origin/main
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

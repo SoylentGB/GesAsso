@@ -274,6 +274,24 @@ si la ressource est absente, indisponible ou non autorisée. Chaque tentative
 autorisée est auditée (`file.download_attempt`) avant l'envoi ; une erreur
 d'audit bloque le téléchargement.
 
+### Types d'adhésion
+
+Sous `/wp-json/assomanager/v1`, `GET /membership-types` exige
+`asm_view_members` ; `POST /membership-types` et
+`PATCH /membership-types/{id}` exigent `asm_manage_memberships`. Le corps JSON
+contient `label` (1 à 191 caractères), `default_amount_cents` (entier de 0 à
+2 147 483 647), `duration_months` (entier de 1 à 65 535) et `active`
+(booléen, vrai par défaut à la création). Les trois premiers champs sont
+obligatoires à la création ; la modification est partielle. Désactiver un type
+le conserve dans la liste administrative. Les tentatives de création et de
+modification sont auditées avant écriture.
+
+`GET /public/membership-types` est public et ne retourne que les types actifs,
+avec leur identifiant, libellé, montant et durée. Les deux listes acceptent
+`page` et `per_page` (1 à 100, 10 par défaut) et renvoient les en-têtes
+`X-WP-Total` et `X-WP-TotalPages`. La création répond 201 ; les champs inconnus
+ou invalides sont refusés.
+
 ### Événements internes
 
 Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le

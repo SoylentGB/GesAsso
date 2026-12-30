@@ -25,7 +25,7 @@ namespace {
 		}
 		class WP_REST_Response {
 			public array $headers = array();
-			public function __construct( public mixed $data ) {}
+			public function __construct( public mixed $data, public int $status = 200 ) {}
 			public function header( string $name, string $value ): void { $this->headers[ $name ] = $value; }
 		}
 	}
@@ -35,11 +35,12 @@ namespace AssoManager\Rest {
 	final class RestTestState {
 		public static int $user = 0;
 		public static bool $admin = false;
+		public static array $capabilities = array();
 		public static array $routes = array();
 	}
 
 	function get_current_user_id(): int { return RestTestState::$user; }
-	function current_user_can( string $capability ): bool { return RestTestState::$admin && 'asm_manage_settings' === $capability; }
+	function current_user_can( string $capability ): bool { return ( RestTestState::$admin && 'asm_manage_settings' === $capability ) || in_array( $capability, RestTestState::$capabilities, true ); }
 	function wp_get_current_user(): object { return (object) array( 'ID' => RestTestState::$user, 'display_name' => 'Member' ); }
 	function register_rest_route( string $namespace, string $route, array $args ): void { RestTestState::$routes[ $route ][] = $args; }
 }
@@ -76,6 +77,7 @@ namespace AssoManager\Tests\Rest {
 		protected function setUp(): void {
 			RestTestState::$user = 7;
 			RestTestState::$admin = true;
+			RestTestState::$capabilities = array();
 			RestTestState::$routes = array();
 			SettingsTestState::$allowed = true;
 			SettingsTestState::$options = array();

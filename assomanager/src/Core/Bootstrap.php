@@ -12,10 +12,12 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Files\FileAccessService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
+use AssoManager\Rest\FileController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -78,6 +80,12 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid authorization service configuration.' );
 		}
 		do_action( 'assomanager_register_policies', $authorization );
+		$files = $container->get( FileAccessService::class );
+		if ( ! $files instanceof FileAccessService ) {
+			throw new LogicException( 'Invalid file access service configuration.' );
+		}
+		do_action( 'assomanager_register_files', $files );
+		add_action( 'rest_api_init', array( new FileController( $files ), 'register' ) );
 		$manager = $container->get( ModuleManager::class );
 		if ( ! $manager instanceof ModuleManager ) {
 			throw new LogicException( 'Invalid module manager configuration.' );

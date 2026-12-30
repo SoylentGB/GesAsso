@@ -204,6 +204,7 @@ Namespace : `/wp-json/assomanager/v1/`. Contrôleurs dédiés, `permission_callb
 | GET/PATCH | `/settings` | Configuration |
 | GET | `/me` | Utilisateur courant |
 | GET | `/me/permissions` | Permissions effectives |
+| GET | `/files/{type}/{id}` | Téléchargement autorisé |
 
 Les routes système, modules et paramètres exigent `asm_manage_settings` ; `/me` et `/me/permissions` exigent une session authentifiée. La liste des modules accepte `page` (défaut 1) et `per_page` (défaut 10, maximum 100) et renvoie `X-WP-Total` et `X-WP-TotalPages`. Les modifications de modules prennent effet au prochain démarrage du Core.
 
@@ -247,10 +248,12 @@ interface FileStorageInterface {
     public function store(string $sourcePath, string $destination): string;
     public function exists(string $path): bool;
     public function delete(string $path): bool;
+    public function read(string $path); // flux
+    public function metadata(string $path): array; // mime_type, size
 }
 ```
 
-Le contrat définitif inclura lecture, métadonnées et erreurs. Documents privés hors accès public ou protégés de manière vérifiable ; téléchargement après authentification, identification, autorisation et contrôle d'état.
+Entrées refusées : `InvalidArgumentException` ; panne ou fichier illisible : `RuntimeException`. Documents privés hors accès public ou protégés de manière vérifiable ; téléchargement après authentification, identification, autorisation et contrôle d'état.
 
 - Contrôle MIME et extension
 - Limites de taille

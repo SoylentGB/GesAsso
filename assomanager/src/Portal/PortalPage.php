@@ -33,12 +33,8 @@ final class PortalPage {
 			) . '</p>';
 		}
 		wp_enqueue_script( 'assomanager-portal', plugins_url( 'portal/portal.js', $this->plugin_file ), array( 'wp-api-fetch', 'wp-i18n' ), '0.1.0', true );
+		wp_enqueue_style( 'assomanager-portal', plugins_url( 'portal/portal.css', $this->plugin_file ), array(), '0.1.0' );
 		wp_set_script_translations( 'assomanager-portal', 'assomanager' );
-		wp_add_inline_script(
-			'wp-api-fetch',
-			'wp.apiFetch.use( wp.apiFetch.createRootURLMiddleware( ' . wp_json_encode( esc_url_raw( rest_url() ) ) . ' ) );wp.apiFetch.use( wp.apiFetch.createNonceMiddleware( ' . wp_json_encode( wp_create_nonce( 'wp_rest' ) ) . ' ) );',
-			'after'
-		);
-		return '<div id="assomanager-portal" aria-live="polite">' . esc_html__( 'Chargement…', 'assomanager' ) . '</div>';
+		return '<div class="assomanager-portal" data-rest-url="' . esc_url( rest_url( 'assomanager/v1' ) ) . '" data-nonce="' . esc_attr( wp_create_nonce( 'wp_rest' ) ) . '" data-profile-url="' . esc_url( admin_url( 'profile.php' ) ) . '">' . esc_html__( 'Chargement…', 'assomanager' ) . '</div>';
 	}
 }

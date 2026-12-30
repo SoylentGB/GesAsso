@@ -1,0 +1,41 @@
+.assomanager-portal {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.assomanager-portal section {
+	margin-block: 2rem;
+}
+
+.assomanager-portal input,
+.assomanager-portal select,
+.assomanager-portal button {
+	box-sizing: border-box;
+	max-width: 100%;
+	min-height: 44px;
+}
+
+.assomanager-portal input,
+.assomanager-portal select {
+	width: min(100%, 30rem);
+}
+
+.assomanager-portal button {
+	white-space: normal;
+}
+
+.assomanager-portal :focus-visible {
+	outline: 3px solid #005fcc;
+	outline-offset: 3px;
+}
+
+.assomanager-portal .asm-portal-notice:not(:empty),
+.assomanager-portal .asm-portal-receipt:not(:empty) {
+	border: 2px solid currentColor;
+	margin-block: 1rem;
+	padding: 0.75rem;
+}
+
+.assomanager-portal .asm-portal-notice.is-error {
+	font-weight: 700;
+}

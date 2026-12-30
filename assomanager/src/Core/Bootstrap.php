@@ -17,5 +17,8 @@ final class Bootstrap {
 	 * @return void
 	 */
 	public static function boot(): void {
+		$container = new Container();
+		$provider  = new ServiceProvider();
+		$provider->register( $container );
 	}
 }

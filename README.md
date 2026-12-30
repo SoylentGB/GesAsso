@@ -42,11 +42,48 @@ autoloader, ou si PHP 8.3 et WordPress 7.0 ne sont pas disponibles, le plugin
 refuse l'activation et affiche une erreur dans l'administration. Le multisite,
 y compris l'activation réseau, n'est pas pris en charge.
 
-Ce squelette ne crée encore ni tables, ni options, ni tâches planifiées.
-Activation, désactivation et désinstallation ne suppriment aucune donnée ni
-aucun réglage ; prévoir une sauvegarde et respecter les obligations de
-conservation avant toute suppression manuelle. Les services et modules métier
-seront ajoutés dans les lots suivants.
+Le Core ne crée encore ni tables, ni options, ni tâches planifiées. Activation,
+désactivation et désinstallation ne suppriment aucune donnée ni aucun réglage ;
+prévoir une sauvegarde et respecter les obligations de conservation avant toute
+suppression manuelle. Les modules métier seront ajoutés dans les lots suivants.
+
+### Modules
+
+Au démarrage, le Core découvre les fichiers locaux de confiance
+`assomanager/modules/<id>/manifest.json`, par ordre de chemin. Leur classe doit
+être disponible via un autoloader de confiance et implémenter
+`AssoManager\Modules\ModuleInterface` avec un constructeur sans argument :
+
+```json
+{
+  "id": "exemple",
+  "name": "Exemple",
+  "description": "Exemple de module",
+  "version": "1.0.0",
+  "required_core": "0.1.0",
+  "dependencies": [],
+  "edition": "free",
+  "default_enabled": true,
+  "capabilities": [],
+  "class": "Exemple\\Module"
+}
+```
+
+Les identifiants sont composés de minuscules, chiffres et tirets ; les versions
+utilisent le format numérique `major.minor.patch`. Le manifeste, la classe et
+les dépendances sont validés avant le démarrage. Une dépendance absente ou
+inactive, ou un cycle, provoque une exception explicite avant tout appel à
+`register()` ou `boot()`. Les dépendances sont enregistrées avant leurs
+dépendants, puis tous les modules retenus sont démarrés dans le même ordre.
+
+`ModuleManager` accepte un `ModuleStateStoreInterface` et une liste de modules
+fondamentaux définie par le Core. L'état explicite prime sur `default_enabled` ;
+l'activation exige des dépendances actives et la désactivation est refusée pour
+un module fondamental ou requis par un module actif. Ces opérations ne suppriment
+aucune donnée et ne retirent pas les hooks déjà enregistrés. Pour l'instant,
+le stockage fourni est uniquement en mémoire et ne survit pas à la requête :
+aucun changement durable ni interface d'administration n'est proposé. La
+persistance `asm_modules` est prévue pour un lot ultérieur.
 
 ### Standards de code
 

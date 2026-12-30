@@ -34,7 +34,7 @@ Définir la fondation technique stable des 13 modules : installation, configurat
 | Tests | PHPUnit, Jest, Playwright |
 | Build JS | `@wordpress/scripts` |
 
-Les versions minimales seront fixées avant l'implémentation. Respecter les standards WordPress, le typage pertinent, la séparation des responsabilités, la validation des données et la gestion explicite des erreurs. Éviter de recréer un framework complet.
+Les versions minimales, branches ciblées et combinaisons de tests sont fixées par la [matrice de compatibilité du cahier des charges §21.1](cahier-des-charges-v2.md#211-matrice-de-compatibilité), référence commune au Core et au Premium. Respecter les standards WordPress, le typage pertinent, la séparation des responsabilités, la validation des données et la gestion explicite des erreurs. Éviter de recréer un framework complet.
 
 ## 3. Architecture logicielle
 

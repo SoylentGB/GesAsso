@@ -30,7 +30,7 @@ Le **MVP** correspond aux phases 1 à 3 (cahier §22).
 ## 3. Phase 0 — Prérequis à lever avant code
 
 - [x] Valider les décisions techniques de [ST-CORE-001 §26](specification-technique-core.md#26-décisions-techniques) (voir les ADR associés)
-- [ ] Fixer la matrice de versions WordPress / PHP / MySQL-MariaDB
+- [x] Fixer la matrice de versions WordPress / PHP / MySQL-MariaDB (voir [cahier §21.1](cahier-des-charges-v2.md#211-matrice-de-compatibilité))
 - [ ] Trancher les points ouverts (cahier §27) : distribution WordPress.org, paiement prioritaire (HelloAsso/Stripe), licence par installation, multisite, PWA
 - [ ] Spécifier détaillément le MVP (entités, tables, endpoints, permissions, critères d'acceptation)
 - [ ] Choisir licence du code et conventions (PHPCS WordPress, PHPStan, ESLint)

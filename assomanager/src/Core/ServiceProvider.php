@@ -14,6 +14,9 @@ use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Modules\ModuleStateStoreInterface;
+use AssoManager\Settings\SettingsManager;
+use AssoManager\Settings\SettingsRepository;
+use AssoManager\Settings\SettingsValidator;
 use LogicException;
 
 /**
@@ -30,6 +33,12 @@ final class ServiceProvider {
 	 * @return void
 	 */
 	public function register( Container $container ): void {
+		$container->set(
+			SettingsManager::class,
+			static function (): SettingsManager {
+				return new SettingsManager( new SettingsRepository(), new SettingsValidator() );
+			}
+		);
 		$container->set(
 			MigrationManager::class,
 			static function (): MigrationManager {

@@ -4,5 +4,8 @@
 		<testsuite name="Database integration">
 			<directory>tests/Database</directory>
 		</testsuite>
+		<testsuite name="Settings">
+			<directory>tests/Settings</directory>
+		</testsuite>
 	</testsuites>
 </phpunit>

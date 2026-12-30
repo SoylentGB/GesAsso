@@ -10,6 +10,7 @@ namespace AssoManager\Core;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Modules\ModuleManager;
+use AssoManager\Settings\SettingsCapabilities;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -35,6 +36,9 @@ final class Bootstrap {
 		}
 		try {
 			self::migrate();
+			if ( is_admin() && current_user_can( 'activate_plugins' ) ) {
+				SettingsCapabilities::install();
+			}
 		} catch ( MigrationLockException $error ) {
 			add_action(
 				'admin_notices',

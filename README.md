@@ -144,6 +144,34 @@ mot de passe vide). Les tests créent puis suppriment uniquement leurs tables
 sous un préfixe aléatoire `asmtest_…`. Ils ne doivent jamais viser une base de
 production.
 
+### Paramètres
+
+`SettingsManager`, enregistré dans le conteneur, gère les valeurs simples
+globales (`global`) ou propres à un module (son identifiant). Les clés du Core
+sont celles de la [spécification](docs/specification-technique-core.md#16-configuration).
+Les valeurs absentes retournent `null` ; les types acceptés sont `string`,
+`integer` et `boolean`, sans conversion implicite. Chaque option est conservée
+séparément, sans autoload, et reste présente après désactivation.
+
+Les modules enregistrent leurs définitions à chaque construction du service
+avant de les utiliser : `register($moduleId, $cle, $type, $validation)` accepte
+un prédicat facultatif retournant `true`. `get($moduleId, $cle)` et
+`set($moduleId, $cle, $valeur)` refusent les clés inconnues, les valeurs
+invalides et les utilisateurs dépourvus de `asm_manage_settings`. Ce contrôle
+s'applique aussi aux lectures : les traitements sans utilisateur doivent
+prévoir explicitement leur contexte d'autorisation. La capacité est accordée
+une fois au rôle administrateur WordPress à l'activation ou lors de la première
+mise à niveau par un administrateur ; son retrait ultérieur est respecté.
+Les autres attributions relèvent du futur gestionnaire de permissions.
+
+Les secrets ne passent pas par les options : les définir hors du dépôt,
+par exemple dans `wp-config.php`, puis déclarer le nom de la constante avec
+`registerSecret($moduleId, $cle, 'NOM_DE_CONSTANTE')` et la lire explicitement
+avec `getSecret($moduleId, $cle)`. Une constante absente ou vide provoque une
+erreur. Ne pas exposer cette valeur dans une réponse, un journal ou un audit.
+Cette séparation ne protège pas contre du code PHP tiers déjà exécuté sur le
+serveur. Les données métier structurées restent dans leurs propres tables.
+
 ### Standards de code
 
 - **PHP :** [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/),

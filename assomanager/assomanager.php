@@ -65,6 +65,7 @@ if ( ! function_exists( 'assomanager_prerequisite_error' ) ) {
 		require_once __DIR__ . '/vendor/autoload.php';
 		try {
 			\AssoManager\Core\Bootstrap::migrate();
+			\AssoManager\Settings\SettingsCapabilities::install();
 		} catch ( \AssoManager\Database\MigrationLockException $error ) {
 			wp_die( esc_html__( 'Une mise à jour de la base AssoManager est déjà en cours. Veuillez réessayer dans quelques instants.', 'assomanager' ) );
 		} catch ( \Throwable $error ) {

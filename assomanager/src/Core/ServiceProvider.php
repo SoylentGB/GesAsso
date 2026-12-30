@@ -19,6 +19,9 @@ use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Files\FileAccessService;
+use AssoManager\Files\FileStorageInterface;
+use AssoManager\Files\PrivateFileStorage;
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -77,6 +80,29 @@ final class ServiceProvider {
 			static function (): AuditRepository {
 				global $wpdb;
 				return new AuditRepository( $wpdb );
+			}
+		);
+		$container->set(
+			FileStorageInterface::class,
+			static function (): PrivateFileStorage {
+				$root   = defined( 'ASSOMANAGER_PRIVATE_DIR' ) ? constant( 'ASSOMANAGER_PRIVATE_DIR' ) : null;
+				$public = array( ABSPATH, WP_CONTENT_DIR, wp_get_upload_dir()['basedir'] );
+				if ( ! empty( $_SERVER['DOCUMENT_ROOT'] ) ) {
+					$public[] = sanitize_text_field( wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) );
+				}
+				return new PrivateFileStorage( is_string( $root ) ? $root : null, $public );
+			}
+		);
+		$container->set(
+			FileAccessService::class,
+			static function ( ContainerInterface $container ): FileAccessService {
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$storage       = $container->get( FileStorageInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $storage instanceof FileStorageInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid file service configuration.' );
+				}
+				return new FileAccessService( $authorization, $storage, $audit );
 			}
 		);
 		$container->set( EventRegistry::class, static fn() => new EventRegistry() );

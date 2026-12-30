@@ -234,6 +234,44 @@ durée adaptée aux obligations applicables et organiser son exécution contrôl
 La désactivation et la désinstallation préservent les traces. Le paramètre
 `security.audit_enabled` n'interrompt pas ce journal de sécurité.
 
+### Fichiers privés
+
+Définir dans `wp-config.php` un dossier existant, accessible en écriture par PHP
+et situé hors de la racine web, de WordPress, de `wp-content` et des uploads :
+
+```php
+define( 'ASSOMANAGER_PRIVATE_DIR', '/var/lib/assomanager-private' );
+```
+
+Sans cette constante, ou si le dossier chevauche un de ces répertoires publics,
+le stockage refuse toute opération ; le Core continue de démarrer. Vérifier que
+le serveur web n'expose pas ce dossier par un alias, inconnu du plugin, et
+l'inclure dans les sauvegardes. L'extension PHP `fileinfo` est requise.
+
+`FileStorageInterface` propose `store`, `exists`, `read`, `metadata` et `delete`,
+sans contrôle d'autorisation : ces méthodes sont réservées au code serveur.
+`store($source, 'recus/2027/nom.pdf')` copie la source (qui reste en place) sous
+un nom aléatoire ; seuls le dossier et l'extension demandés sont conservés.
+Les dossiers sont en minuscules, chiffres, tirets ou soulignés. Sont acceptés
+les PDF, JPEG et PNG non vides de 10 Mio maximum, dont le contenu correspond à
+l'extension. Pour un envoi HTTP, l'appelant vérifie `is_uploaded_file()` et ne
+prend jamais le chemin source dans un paramètre client. Une entrée refusée lève
+`InvalidArgumentException`, une panne `RuntimeException`. Aucune analyse
+antivirus n'est effectuée.
+
+Les modules déclarent leurs téléchargements sur l'action
+`assomanager_register_files` avec
+`$files->register('recu', 'recus.download', $resolveur)`. Le résolveur reçoit un
+identifiant et retourne, depuis des données fiables, `null` ou un `PrivateFile`
+(chemin stocké, nom proposé, ressource pour la politique, disponibilité selon
+l'état). L'action doit avoir une politique enregistrée.
+
+`GET /wp-json/assomanager/v1/files/{type}/{id}` exige une session et un nonce
+REST (`X-WP-Nonce` ou `_wpnonce`). Il répond 401 sans authentification, et 404
+si la ressource est absente, indisponible ou non autorisée. Chaque tentative
+autorisée est auditée (`file.download_attempt`) avant l'envoi ; une erreur
+d'audit bloque le téléchargement.
+
 ### Événements internes
 
 Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le

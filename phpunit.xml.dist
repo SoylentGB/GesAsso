@@ -13,6 +13,9 @@
 		<testsuite name="Security">
 			<directory>tests/Security</directory>
 		</testsuite>
+		<testsuite name="Files">
+			<directory>tests/Files</directory>
+		</testsuite>
 		<testsuite name="REST">
 			<directory>tests/Rest</directory>
 		</testsuite>

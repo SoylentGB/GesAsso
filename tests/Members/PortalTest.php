@@ -1,0 +1,179 @@
+<?php
+/**
+ * Verified account link and personal space against a real database.
+ *
+ * @package AssoManager
+ */
+
+namespace AssoManager\Tests\Members;
+
+use AssoManager\Audit\AuditLogger;
+use AssoManager\Audit\AuditTestState;
+use AssoManager\Database\Migrations\CreateAuditLogs;
+use AssoManager\Database\Migrations\CreateMembershipTables;
+use AssoManager\Members\Access;
+use AssoManager\Members\AccountLinkService;
+use AssoManager\Members\MembersException;
+use AssoManager\Members\MembershipRepository;
+use AssoManager\Members\MembershipService;
+use AssoManager\Members\PaymentRepository;
+use AssoManager\Members\PaymentService;
+use AssoManager\Members\PersonRepository;
+use AssoManager\Members\PortalService;
+use AssoManager\Members\Transaction;
+use AssoManager\Security\AuthorizationServiceInterface;
+use PHPUnit\Framework\TestCase;
+use wpdb;
+
+use function AssoManager\Tests\database;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests inspect isolated tables.
+
+final class PortalTest extends TestCase {
+	private const ADMIN = 1;
+	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs' );
+
+	private wpdb $db;
+	private int $user = self::ADMIN;
+	private string $today = '2027-06-15';
+	private AccountLinkService $links;
+	private PortalService $portal;
+	private MembershipService $memberships;
+	private PaymentService $payments;
+
+	protected function setUp(): void {
+		$this->db = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
+		( new CreateMembershipTables( $this->db ) )->up();
+		( new CreateAuditLogs( $this->db ) )->up();
+		AuditTestState::$actor = 1;
+		$auth                  = new class() implements AuthorizationServiceInterface {
+			public function can( int $user_id, string $action, mixed $resource = null ): bool {
+				return 1 === $user_id;
+			}
+		};
+		$access      = new Access( $auth, fn(): int => $this->user );
+		$audit       = new AuditLogger( $this->db );
+		$transaction = new Transaction( $this->db );
+		$people      = new PersonRepository( $this->db );
+		$today       = fn(): string => $this->today;
+		$memberships = new MembershipRepository( $this->db );
+
+		$this->memberships = new MembershipService( $people, $memberships, $transaction, $access, $audit, $today );
+		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), $memberships, $people, $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso' ), $today );
+		$this->links       = new AccountLinkService( $people, $transaction, $access, $audit, static fn( int $id ): bool => $id < 100, $today );
+		$this->portal      = new PortalService( $people, $this->memberships, $this->payments, $transaction, $access, $audit );
+	}
+
+	protected function tearDown(): void {
+		foreach ( self::TABLES as $suffix ) {
+			$this->db->query( $this->db->prepare( 'DROP TABLE IF EXISTS %i', $this->db->prefix . $suffix ) );
+		}
+		$this->db->close();
+	}
+
+	private function expectError( string $code, int $status, callable $call ): void {
+		try {
+			$call();
+			self::fail( 'Expected a business error.' );
+		} catch ( MembersException $error ) {
+			self::assertSame( array( $code, $status ), array( $error->error_code, $error->status ) );
+		}
+	}
+
+	/** @return array{0:int,1:int} Person and membership IDs, the membership being accepted. */
+	private function member( string $first, int $user ): array {
+		$type       = $this->memberships->createType( array( 'label' => 'Annuelle', 'default_amount_cents' => 2000, 'duration_months' => 12 ) )['id'];
+		$membership = $this->memberships->apply( array( 'first_name' => $first, 'last_name' => 'Doe', 'email' => $first . '@example.org', 'type_id' => $type, 'start_date' => '2027-01-01' ) );
+		$person     = $this->memberships->get( $membership )['person_id'];
+		$this->memberships->decide( $membership, 'accept', 'decision-' . $first, '2027-02-01' );
+		$this->links->verify( $person, $user );
+		return array( $person, $membership );
+	}
+
+	public function test_proposal_grants_nothing_until_the_recipient_confirms(): void {
+		[ $person ] = $this->member( 'Ada', 7 );
+		$other      = $this->memberships->get( $this->memberships->apply( array( 'first_name' => 'Bob', 'last_name' => 'Roe', 'type_id' => $this->memberships->types()[0]['id'], 'start_date' => '2028-01-01' ) ) )['person_id'];
+		$this->links->propose( $other, 8 );
+		$this->user = 8;
+		self::assertSame( array( array( 'person_id' => $other, 'expires_on' => '2027-06-22' ) ), $this->links->pending() );
+		$this->expectError( 'asm_account_not_linked', 403, fn() => $this->portal->profile() );
+		$this->user = 9;
+		self::assertSame( array(), $this->links->pending() );
+		$this->user = 8;
+		$this->user = 9;
+		$this->expectError( 'asm_not_found', 404, fn() => $this->links->confirm( $other ) );
+		$this->user = 0;
+		$this->expectError( 'rest_not_logged_in', 401, fn() => $this->links->confirm( $other ) );
+		$this->user = 8;
+		$this->expectError( 'asm_not_found', 404, fn() => $this->links->confirm( $person ) );
+		self::assertSame( array( 'status' => 'linked' ), $this->links->confirm( $other ) );
+		self::assertSame( 'Bob', $this->portal->profile()['first_name'] );
+		$this->expectError( 'asm_not_found', 404, fn() => $this->links->confirm( $other ) );
+	}
+
+	public function test_link_rules_and_expiry(): void {
+		[ $person ] = $this->member( 'Ada', 7 );
+		$this->expectError( 'asm_person_linked', 409, fn() => $this->links->propose( $person, 8 ) );
+		$this->expectError( 'asm_person_linked', 409, fn() => $this->links->verify( $person, 8 ) );
+		$free = $this->memberships->get( $this->memberships->apply( array( 'first_name' => 'Bob', 'last_name' => 'Roe', 'type_id' => $this->memberships->types()[0]['id'], 'start_date' => '2028-01-01' ) ) )['person_id'];
+		$this->expectError( 'asm_account_already_linked', 409, fn() => $this->links->propose( $free, 7 ) );
+		$this->expectError( 'asm_not_found', 404, fn() => $this->links->propose( $free, 500 ) );
+		$this->links->propose( $free, 8 );
+		$this->today = '2027-06-23';
+		$this->user  = 8;
+		$this->expectError( 'asm_not_found', 404, fn() => $this->links->confirm( $free ) );
+		$this->user = 5;
+		$this->expectError( 'rest_forbidden', 403, fn() => $this->links->propose( $free, 6 ) );
+		$this->expectError( 'rest_forbidden', 403, fn() => $this->links->verify( $free, 6 ) );
+	}
+
+	public function test_owner_sees_only_own_data_and_edits_contact_only(): void {
+		[ , $first ] = $this->member( 'Ada', 7 );
+		$this->member( 'Bob', 8 );
+		$this->user = 7;
+		self::assertSame( 'Ada', $this->portal->profile()['first_name'] );
+		$profile = $this->portal->updateProfile( array( 'phone' => '0102030405' ) );
+		self::assertSame( array( 'Ada', '0102030405' ), array( $profile['first_name'], $profile['phone'] ) );
+		$this->expectError( 'asm_invalid_input', 400, fn() => $this->portal->updateProfile( array( 'last_name' => 'Hacker' ) ) );
+		$this->expectError( 'asm_invalid_input', 400, fn() => $this->portal->updateProfile( array() ) );
+		$list = $this->portal->memberships( 1, 10 );
+		self::assertSame( array( 1, $first ), array( $list['total'], $list['items'][0]['id'] ) );
+		$dues = $this->portal->dues( 1, 10 );
+		self::assertSame( array( 1, 2000 ), array( count( $dues['items'] ), $dues['items'][0]['balance_cents'] ) );
+		$this->user = 0;
+		$this->expectError( 'rest_not_logged_in', 401, fn() => $this->portal->profile() );
+	}
+
+	public function test_renewal_creates_an_undecided_request_and_refuses_overlaps(): void {
+		[ , $first ] = $this->member( 'Ada', 7 );
+		$type        = $this->memberships->get( $first )['type_id'];
+		$this->user  = 7;
+		$this->expectError( 'asm_period_overlap', 409, fn() => $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2027-06-01' ) ) );
+		$this->expectError( 'asm_invalid_input', 400, fn() => $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2028-01-01', 'amount_cents' => 1 ) ) );
+		$renewal = $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2028-01-01' ) );
+		self::assertSame( array( 'demande', 2000, '2028-12-31', null ), array( $renewal['status'], $renewal['amount_cents'], $renewal['end_date'], $renewal['due'] ) );
+		self::assertSame( 2, $this->portal->memberships( 1, 10 )['total'] );
+		$this->user = 1;
+		$this->memberships->updateType( $type, array( 'active' => false ) );
+		$this->user = 7;
+		$this->expectError( 'asm_type_unavailable', 400, fn() => $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2030-01-01' ) ) );
+	}
+
+	public function test_receipts_belong_to_their_owner(): void {
+		[ $ada ] = $this->member( 'Ada', 7 );
+		[ $bob ] = $this->member( 'Bob', 8 );
+		$ids     = array();
+		foreach ( $this->payments->dues( null, 1, 10 )['items'] as $due ) {
+			$ids[ $due['person_id'] ] = $this->payments->record( $due['id'], array( 'amount_cents' => 500, 'method' => 'cheque', 'payment_date' => '2027-01-10', 'operation_key' => 'payment-due-' . $due['id'] ) )['id'];
+		}
+		$this->user = 7;
+		self::assertSame( 'Ada', $this->payments->receipt( $ids[ $ada ] )['person']['first_name'] );
+		$this->expectError( 'asm_not_found', 404, fn() => $this->payments->receipt( $ids[ $bob ] ) );
+		$this->user = 9;
+		$this->expectError( 'rest_forbidden', 403, fn() => $this->payments->receipt( $ids[ $ada ] ) );
+		$this->user = 0;
+		$this->expectError( 'rest_not_logged_in', 401, fn() => $this->payments->receipt( $ids[ $ada ] ) );
+		$this->user = 1;
+		self::assertSame( 'Bob', $this->payments->receipt( $ids[ $bob ] )['person']['first_name'] );
+	}
+}

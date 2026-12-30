@@ -292,6 +292,63 @@ final class MembershipService {
 	}
 
 	/**
+	 * Memberships of one person, for that person only: the caller resolves the owner from the session.
+	 *
+	 * @param int $person_id Owner person ID.
+	 * @param int $page Page.
+	 * @param int $per_page Page size.
+	 * @return array{items: list<array<string, mixed>>, total: int}
+	 */
+	public function listFor( int $person_id, int $page, int $per_page ): array {
+		$result = $this->memberships->memberships( null, $person_id, max( 1, $page ), min( 100, max( 1, $per_page ) ) );
+		return array(
+			'items' => array_map( fn( array $row ): array => $this->present( $row ), $result['items'] ),
+			'total' => $result['total'],
+		);
+	}
+
+	/**
+	 * Request a renewal for the owner: a new undecided membership on an active type.
+	 *
+	 * @param int          $person_id Owner person ID, resolved from the session.
+	 * @param array<mixed> $input type_id and start_date.
+	 * @return array<string, mixed>
+	 */
+	public function renewFor( int $person_id, array $input ): array {
+		$type_id = $input['type_id'] ?? null;
+		$start   = $input['start_date'] ?? null;
+		if ( array() !== array_diff( array_keys( $input ), array( 'type_id', 'start_date' ) ) || ! is_int( $type_id ) || $type_id < 1 || ! Period::isDate( $start ) ) {
+			throw MembersException::invalid();
+		}
+		return $this->transaction->run(
+			function () use ( $person_id, $type_id, $start ): array {
+				if ( null === $this->people->find( $person_id, true ) ) {
+					throw MembersException::notFound();
+				}
+				$type = $this->memberships->type( $type_id );
+				if ( null === $type || 1 !== (int) $type['active'] ) {
+					throw MembersException::invalid( 'asm_type_unavailable' );
+				}
+				$end = Period::endFor( $start, (int) $type['duration_months'] );
+				if ( $this->memberships->hasOverlap( $person_id, $start, $end ) ) {
+					throw MembersException::conflict( 'asm_period_overlap' );
+				}
+				$id = $this->memberships->insertMembership(
+					array(
+						'person_id'    => $person_id,
+						'type_id'      => $type_id,
+						'start_date'   => $start,
+						'end_date'     => $end,
+						'amount_cents' => (int) $type['default_amount_cents'],
+					)
+				);
+				$this->audit->record( 'membership.renew', $id );
+				return $this->present( (array) $this->memberships->membership( $id ) );
+			}
+		);
+	}
+
+	/**
 	 * Present with the effective status and due, computed at read time.
 	 *
 	 * @param array<string, mixed> $row Stored membership.

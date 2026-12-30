@@ -36,6 +36,79 @@ final class PersonRepository {
 	}
 
 	/**
+	 * Person linked to a WordPress account.
+	 *
+	 * @param int $user_id WordPress user ID.
+	 * @return array<string, mixed>|null
+	 */
+	public function findByUser( int $user_id ): ?array {
+		$row = $this->db->get_row(
+			$this->db->prepare( 'SELECT ' . self::COLUMNS . ' FROM %i WHERE wp_user_id = %d', $this->table(), $user_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Constant column list.
+			ARRAY_A
+		);
+		$this->check();
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Link a person to an account; the unique key makes a second use of the account fail.
+	 *
+	 * @param int $id Person ID.
+	 * @param int $user_id WordPress user ID.
+	 * @throws MembersException When the account is already linked.
+	 */
+	public function link( int $id, int $user_id ): void {
+		$result = $this->db->update( $this->table(), array( 'wp_user_id' => $user_id, 'updated_at' => gmdate( 'Y-m-d H:i:s' ) ), array( 'id' => $id ) );
+		if ( false === $result ) {
+			if ( str_contains( $this->db->last_error, 'Duplicate entry' ) ) {
+				throw MembersException::conflict( 'asm_account_already_linked' );
+			}
+			throw new RuntimeException( 'Cannot link person.' );
+		}
+	}
+
+	/**
+	 * Pending proposal of a person.
+	 *
+	 * @param int  $person_id Person ID.
+	 * @param bool $lock Whether to lock the row.
+	 * @return array<string, mixed>|null
+	 */
+	public function proposal( int $person_id, bool $lock = false ): ?array {
+		$row = $this->db->get_row(
+			$this->db->prepare( 'SELECT person_id, wp_user_id, expires_on FROM %i WHERE person_id = %d' . ( $lock ? ' FOR UPDATE' : '' ), $this->db->prefix . 'asm_account_links', $person_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Constant lock clause.
+			ARRAY_A
+		);
+		$this->check();
+		return is_array( $row ) ? $row : null;
+	}
+
+	/** Replace the pending proposal of a person. */
+	public function saveProposal( int $person_id, int $user_id, int $proposed_by, string $expires_on ): void {
+		$result = $this->db->query(
+			$this->db->prepare(
+				'REPLACE INTO %i (person_id, wp_user_id, proposed_by, expires_on, created_at) VALUES (%d, %d, %d, %s, %s)',
+				$this->db->prefix . 'asm_account_links',
+				$person_id,
+				$user_id,
+				$proposed_by,
+				$expires_on,
+				gmdate( 'Y-m-d H:i:s' )
+			)
+		);
+		if ( false === $result ) {
+			throw new RuntimeException( 'Cannot save proposal.' );
+		}
+	}
+
+	/** Drop the pending proposal of a person. */
+	public function deleteProposal( int $person_id ): void {
+		if ( false === $this->db->delete( $this->db->prefix . 'asm_account_links', array( 'person_id' => $person_id ) ) ) {
+			throw new RuntimeException( 'Cannot delete proposal.' );
+		}
+	}
+
+	/**
 	 * Paginated search on name, email or number.
 	 *
 	 * @param string|null $search Fragment, or null for all.

@@ -49,10 +49,10 @@ final class PaymentsController {
 	 * @param string                      $path Route.
 	 * @param string                      $method HTTP method.
 	 * @param string                      $callback Method name.
-	 * @param string                      $capability Required capability.
+	 * @param string|null                 $capability Required capability; null when the service decides (owner access).
 	 * @param array<string, array<mixed>> $args Documented arguments.
 	 */
-	private function route( string $path, string $method, string $callback, string $capability, array $args = array() ): void {
+	private function route( string $path, string $method, string $callback, ?string $capability, array $args = array() ): void {
 		register_rest_route(
 			self::REST_NAMESPACE,
 			$path,
@@ -65,12 +65,12 @@ final class PaymentsController {
 		);
 	}
 
-	private function permission( string $capability ): bool|WP_Error {
+	private function permission( ?string $capability ): bool|WP_Error {
 		$user = get_current_user_id();
 		if ( $user <= 0 ) {
 			return $this->error( 'rest_not_logged_in', 401 );
 		}
-		return $this->authorization->can( $user, $capability ) ? true : $this->error( 'rest_forbidden', 403 );
+		return null === $capability || $this->authorization->can( $user, $capability ) ? true : $this->error( 'rest_forbidden', 403 );
 	}
 
 	/** @return array<string, mixed>|WP_Error */

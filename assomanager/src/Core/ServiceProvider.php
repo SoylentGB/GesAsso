@@ -24,6 +24,8 @@ use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
 use AssoManager\Members\Access;
+use AssoManager\Members\AccountLinkService;
+use AssoManager\Members\PortalService;
 use AssoManager\Members\MembershipRepository;
 use AssoManager\Members\MembershipService;
 use AssoManager\Members\PaymentRepository;
@@ -165,6 +167,32 @@ final class ServiceProvider {
 					throw new LogicException( 'Invalid membership service configuration.' );
 				}
 				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			AccountLinkService::class,
+			static function ( ContainerInterface $container ): AccountLinkService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid account link service configuration.' );
+				}
+				return new AccountLinkService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			PortalService::class,
+			static function ( ContainerInterface $container ): PortalService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				$memberships   = $container->get( MembershipService::class );
+				$payments      = $container->get( PaymentService::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger || ! $memberships instanceof MembershipService || ! $payments instanceof PaymentService ) {
+					throw new LogicException( 'Invalid portal service configuration.' );
+				}
+				return new PortalService( new PersonRepository( $wpdb ), $memberships, $payments, new Transaction( $wpdb ), new Access( $authorization ), $audit );
 			}
 		);
 		$container->set(

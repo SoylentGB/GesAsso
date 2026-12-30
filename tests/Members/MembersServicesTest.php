@@ -29,7 +29,7 @@ use function AssoManager\Tests\database;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests inspect isolated tables.
 
 final class MembersServicesTest extends TestCase {
-	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_audit_logs' );
+	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs' );
 
 	private wpdb $db;
 	private PersonService $people;

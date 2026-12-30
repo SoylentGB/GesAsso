@@ -39,6 +39,11 @@ final class Access {
 		}
 	}
 
+	/** Acting user ID, 0 when anonymous. */
+	public function user(): int {
+		return ( $this->current_user )();
+	}
+
 	/**
 	 * Non-throwing capability check, to shape responses by effective rights.
 	 *

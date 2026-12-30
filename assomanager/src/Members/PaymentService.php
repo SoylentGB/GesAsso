@@ -176,14 +176,25 @@ final class PaymentService {
 	 * @return array<string, mixed>
 	 */
 	public function receipt( int $payment_id ): array {
-		$this->access->require( 'asm_manage_payments' );
+		$owner = null;
+		if ( ! $this->access->can( 'asm_manage_payments' ) ) {
+			$user = $this->access->user();
+			if ( $user <= 0 ) {
+				throw new MembersException( 'rest_not_logged_in', 401 );
+			}
+			$linked = $this->people->findByUser( $user );
+			if ( null === $linked ) {
+				throw new MembersException( 'rest_forbidden', 403 );
+			}
+			$owner = (int) $linked['id'];
+		}
 		return $this->transaction->run(
-			function () use ( $payment_id ): array {
+			function () use ( $payment_id, $owner ): array {
 				$payment    = $this->payments->payment( $payment_id );
 				$due        = null === $payment ? null : $this->payments->due( (int) $payment['due_id'] );
 				$membership = null === $due ? null : $this->memberships->membership( (int) $due['membership_id'] );
 				$person     = null === $membership ? null : $this->people->find( (int) $membership['person_id'] );
-				if ( null === $payment || null === $due || null === $person || 'confirme' !== $payment['status'] || 0 === (int) $due['amount_cents'] ) {
+				if ( null === $payment || null === $due || null === $person || 'confirme' !== $payment['status'] || 0 === (int) $due['amount_cents'] || ( null !== $owner && $owner !== (int) $person['id'] ) ) {
 					throw MembersException::notFound();
 				}
 				$settings = ( $this->association )();
@@ -222,6 +233,26 @@ final class PaymentService {
 			$result['dues'] = $this->payments->totals( $today );
 		}
 		return $result;
+	}
+
+	/**
+	 * Dues of one person with their payments, for that person only: the caller resolves the owner from the session.
+	 *
+	 * @param int $person_id Owner person ID.
+	 * @param int $page Page.
+	 * @param int $per_page Page size.
+	 * @return array{items: list<array<string, mixed>>, total: int}
+	 */
+	public function duesFor( int $person_id, int $page, int $per_page ): array {
+		$result = $this->memberships->memberships( null, $person_id, max( 1, $page ), min( 100, max( 1, $per_page ) ) );
+		$items  = array();
+		foreach ( $result['items'] as $membership ) {
+			$due = $this->memberships->dueFor( (int) $membership['id'] );
+			if ( null !== $due ) {
+				$items[] = $this->presentDue( $due, true );
+			}
+		}
+		return array( 'items' => $items, 'total' => $result['total'] );
 	}
 
 	/**

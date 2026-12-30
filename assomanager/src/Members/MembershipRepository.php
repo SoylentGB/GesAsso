@@ -223,11 +223,12 @@ final class MembershipRepository {
 	/**
 	 * Find a recorded operation.
 	 *
-	 * @param string $key Operation key.
+	 * @param string $key  Operation key.
+	 * @param bool   $lock Whether to lock the row.
 	 * @return array<string, mixed>|null
 	 */
-	public function operation( string $key ): ?array {
-		$row = $this->db->get_row( $this->db->prepare( 'SELECT * FROM %i WHERE operation_key = %s FOR UPDATE', $this->t( 'asm_operations' ), $key ), ARRAY_A );
+	public function operation( string $key, bool $lock = true ): ?array {
+		$row = $this->db->get_row( $this->db->prepare( 'SELECT * FROM %i WHERE operation_key = %s' . ( $lock ? ' FOR UPDATE' : '' ), $this->t( 'asm_operations' ), $key ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Constant lock clause.
 		$this->check();
 		return is_array( $row ) ? $row : null;
 	}

@@ -92,13 +92,17 @@ final class PaymentService {
 		unset( $data['operation_key'] );
 		return $this->transaction->run(
 			function () use ( $due_id, $data, $key, $fingerprint ): array {
-				$operation = $this->memberships->operation( $key );
+				$operation = $this->memberships->operation( $key, false );
 				if ( null !== $operation ) {
 					return $this->replay( $operation, 'payment', $fingerprint );
 				}
 				$due = $this->payments->due( $due_id, true );
 				if ( null === $due ) {
 					throw MembersException::notFound();
+				}
+				$operation = $this->memberships->operation( $key );
+				if ( null !== $operation ) {
+					return $this->replay( $operation, 'payment', $fingerprint );
 				}
 				$membership = $this->memberships->membership( (int) $due['membership_id'], true );
 				if ( null === $membership ) {
@@ -137,7 +141,7 @@ final class PaymentService {
 		$fingerprint = hash( 'sha256', json_encode( array( $payment_id ), JSON_THROW_ON_ERROR ) );
 		return $this->transaction->run(
 			function () use ( $payment_id, $operation_key, $fingerprint ): array {
-				$operation = $this->memberships->operation( $operation_key );
+				$operation = $this->memberships->operation( $operation_key, false );
 				if ( null !== $operation ) {
 					return $this->replay( $operation, 'refund', $fingerprint );
 				}
@@ -150,6 +154,10 @@ final class PaymentService {
 					throw MembersException::notFound();
 				}
 				$membership = $this->memberships->membership( (int) $due['membership_id'], true );
+				$operation  = $this->memberships->operation( $operation_key );
+				if ( null !== $operation ) {
+					return $this->replay( $operation, 'refund', $fingerprint );
+				}
 				$payment    = $this->payments->payment( $payment_id, true );
 				if ( null === $membership || null === $payment ) {
 					throw MembersException::notFound();

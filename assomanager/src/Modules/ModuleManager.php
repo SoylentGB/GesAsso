@@ -7,6 +7,7 @@
 
 namespace AssoManager\Modules;
 
+use AssoManager\Audit\AuditLogger;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use RuntimeException;
@@ -23,8 +24,9 @@ final class ModuleManager {
 	 * @param ModuleStateStoreInterface     $states Enabled state storage.
 	 * @param list<string>                  $fundamental Core-owned list of mandatory module IDs.
 	 * @param EventDispatcherInterface|null $events Internal event delivery, when composed by Core.
+	 * @param AuditLogger|null              $audit Audit journal when composed by Core.
 	 */
-	public function __construct( ModuleRegistry $registry, ModuleStateStoreInterface $states, array $fundamental = array(), private ?EventDispatcherInterface $events = null ) {
+	public function __construct( ModuleRegistry $registry, ModuleStateStoreInterface $states, array $fundamental = array(), private ?EventDispatcherInterface $events = null, private ?AuditLogger $audit = null ) {
 		$this->registry    = $registry;
 		$this->states      = $states;
 		$this->fundamental = $fundamental;
@@ -52,6 +54,7 @@ final class ModuleManager {
 			return;
 		}
 		$this->resolve( $id );
+		$this->audit?->record( 'module.activate_attempt' );
 		$this->states->set( $id, true );
 		$this->events?->dispatch( Event::create( 'module.activated', 'module', $id ) );
 	}
@@ -74,6 +77,7 @@ final class ModuleManager {
 				throw new RuntimeException( "Module {$id} is required by {$other_id}" );
 			}
 		}
+		$this->audit?->record( 'module.deactivate_attempt' );
 		$this->states->set( $id, false );
 		$this->events?->dispatch( Event::create( 'module.deactivated', 'module', $id ) );
 	}

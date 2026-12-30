@@ -47,3 +47,20 @@ function database( string $prefix ): wpdb {
 	$db->suppress_errors( true );
 	return $db;
 }
+
+namespace AssoManager\Audit;
+
+final class AuditTestState {
+	public static bool $allowed = true;
+	public static int $actor = 42;
+}
+
+/** @param string $capability Capability being checked. */
+function current_user_can( string $capability ): bool {
+	return 'asm_manage_settings' === $capability && AuditTestState::$allowed;
+}
+
+/** @return int Current test actor. */
+function get_current_user_id(): int {
+	return AuditTestState::$actor;
+}

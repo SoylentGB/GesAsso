@@ -10,7 +10,9 @@ namespace AssoManager\Tests\Members;
 use AssoManager\Audit\AuditLogger;
 use AssoManager\Audit\AuditTestState;
 use AssoManager\Database\Migrations\CreateAuditLogs;
+use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateMembershipTables;
+use AssoManager\Finance\FinanceRepository;
 use AssoManager\Members\Access;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\MembersException;
@@ -31,7 +33,7 @@ use function AssoManager\Tests\database;
 
 final class PortalTest extends TestCase {
 	private const ADMIN = 1;
-	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs' );
+	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs', 'asm_financial_accounts', 'asm_transactions' );
 
 	private wpdb $db;
 	private int $user = self::ADMIN;
@@ -44,6 +46,7 @@ final class PortalTest extends TestCase {
 	protected function setUp(): void {
 		$this->db = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
 		( new CreateMembershipTables( $this->db ) )->up();
+		( new CreateFinanceTables( $this->db ) )->up();
 		( new CreateAuditLogs( $this->db ) )->up();
 		AuditTestState::$actor = 1;
 		$auth                  = new class() implements AuthorizationServiceInterface {
@@ -59,7 +62,7 @@ final class PortalTest extends TestCase {
 		$memberships = new MembershipRepository( $this->db );
 
 		$this->memberships = new MembershipService( $people, $memberships, $transaction, $access, $audit, $today );
-		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), $memberships, $people, $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso' ), $today );
+		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), $memberships, $people, new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso' ), $today );
 		$this->links       = new AccountLinkService( $people, $transaction, $access, $audit, static fn( int $id ): bool => $id < 100, $today );
 		$this->portal      = new PortalService( $people, $this->memberships, $this->payments, $transaction, $access, $audit );
 	}

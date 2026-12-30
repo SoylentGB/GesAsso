@@ -1,0 +1,14 @@
+{
+    "name": "soylentgb/assomanager",
+    "description": "AssoManager Core, module WordPress de gestion associative.",
+    "type": "wordpress-plugin",
+    "require": {
+        "php": "^8.3"
+    },
+    "license": "GPL-3.0-only",
+    "autoload": {
+        "psr-4": {
+            "AssoManager\\": "src/"
+        }
+    }
+}

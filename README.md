@@ -28,6 +28,26 @@ Les fichiers `composer.lock` et `package-lock.json` sont versionnés pour utilis
 les mêmes dépendances en local et en CI. Ne pas versionner `vendor/`,
 `node_modules/`, les caches ou les fichiers générés.
 
+### Plugin Core
+
+Le plugin se trouve dans `assomanager/`. Générer son autoloader séparément de
+celui de l'outillage racine :
+
+```sh
+composer install --working-dir=assomanager --no-dev --optimize-autoloader
+```
+
+Distribuer le dossier `assomanager/` avec son dossier `vendor/` généré. Sans
+autoloader, ou si PHP 8.3 et WordPress 7.0 ne sont pas disponibles, le plugin
+refuse l'activation et affiche une erreur dans l'administration. Le multisite,
+y compris l'activation réseau, n'est pas pris en charge.
+
+Ce squelette ne crée encore ni tables, ni options, ni tâches planifiées.
+Activation, désactivation et désinstallation ne suppriment aucune donnée ni
+aucun réglage ; prévoir une sauvegarde et respecter les obligations de
+conservation avant toute suppression manuelle. Les services et modules métier
+seront ajoutés dans les lots suivants.
+
 ### Standards de code
 
 - **PHP :** [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/php/),
@@ -53,10 +73,8 @@ les mêmes dépendances en local et en CI. Ne pas versionner `vendor/`,
   Toute dérogation locale à une règle doit être limitée et justifiée.
 
 Les contrôles couvrent le code du dépôt, y compris les futurs tests ; dépendances,
-caches et bundles `assets/build/` sont exclus. Le dépôt ne contient pas encore
-de source PHP : `composer check` le signale et n'exécute PHPCS/PHPStan qu'à partir
-du premier fichier PHP. Les commandes individuelles nécessitent des sources.
-ESLint contrôle déjà sa configuration et détectera les futurs fichiers JS/JSX.
+caches et bundles `assets/build/` sont exclus. ESLint contrôle déjà sa
+configuration et détectera les futurs fichiers JS/JSX.
 
 ### Intégration continue et définition de « terminé »
 
@@ -70,8 +88,8 @@ obligatoires dans la protection de la branche principale.
 Cette CI d'outillage ne remplace pas les tests fonctionnels : ajouter les tests
 unitaires, d'intégration et de sécurité avec chaque fonctionnalité, puis les
 parcours E2E critiques selon l'[ADR tests](docs/adr/0012-strategie-tests.md).
-Les suites PHPUnit/Jest/Playwright et le build `@wordpress/scripts` seront
-configurés avec les premières sources ; aucun test applicatif n'existe à ce stade.
+Les suites PHPUnit/Jest/Playwright et le build `@wordpress/scripts` restent à
+configurer ; aucun test applicatif automatisé n'existe à ce stade.
 La matrice WordPress × PHP × MySQL/MariaDB du cahier des charges reste obligatoire
 pour les futurs tests d'intégration ; ce workflow ne prétend pas encore la couvrir.
 Voir la [définition de « terminé »](docs/plan-de-developpement.md#9-définition-de--terminé-).

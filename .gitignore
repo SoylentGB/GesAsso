@@ -1,4 +1,5 @@
 /vendor/
+/assomanager/vendor/
 /node_modules/
 /.cache/
 /assets/build/

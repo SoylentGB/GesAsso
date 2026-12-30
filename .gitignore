@@ -1,0 +1,10 @@
+/vendor/
+/node_modules/
+/.cache/
+/assets/build/
+/coverage/
+/phpcs.xml
+/phpstan.neon
+.env
+.env.*
+!.env.example

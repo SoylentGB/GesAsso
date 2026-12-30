@@ -10,6 +10,12 @@ namespace AssoManager\Core;
 use AssoManager\Core\Contracts\ContainerInterface;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateCoreTables;
+use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Events\DatabaseEventConsumptionStore;
+use AssoManager\Events\EventConsumptionStoreInterface;
+use AssoManager\Events\EventDispatcher;
+use AssoManager\Events\EventDispatcherInterface;
+use AssoManager\Events\EventRegistry;
 use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
@@ -24,7 +30,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010001_CreateCoreTables';
+	public const SCHEMA_VERSION = '202701010002_CreateEventConsumptions';
 
 	/**
 	 * Register Core service factories.
@@ -33,6 +39,25 @@ final class ServiceProvider {
 	 * @return void
 	 */
 	public function register( Container $container ): void {
+		$container->set( EventRegistry::class, static fn() => new EventRegistry() );
+		$container->set(
+			EventConsumptionStoreInterface::class,
+			static function (): DatabaseEventConsumptionStore {
+				global $wpdb;
+				return new DatabaseEventConsumptionStore( $wpdb );
+			}
+		);
+		$container->set(
+			EventDispatcherInterface::class,
+			static function ( ContainerInterface $container ): EventDispatcher {
+				$registry     = $container->get( EventRegistry::class );
+				$consumptions = $container->get( EventConsumptionStoreInterface::class );
+				if ( ! $registry instanceof EventRegistry || ! $consumptions instanceof EventConsumptionStoreInterface ) {
+					throw new LogicException( 'Invalid event service configuration.' );
+				}
+				return new EventDispatcher( $registry, $consumptions );
+			}
+		);
 		$container->set(
 			SettingsManager::class,
 			static function (): SettingsManager {
@@ -45,7 +70,10 @@ final class ServiceProvider {
 				global $wpdb;
 				return new MigrationManager(
 					$wpdb,
-					array( '202701010001_CreateCoreTables' => new CreateCoreTables( $wpdb ) )
+					array(
+						'202701010001_CreateCoreTables' => new CreateCoreTables( $wpdb ),
+						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
+					)
 				);
 			}
 		);
@@ -69,10 +97,11 @@ final class ServiceProvider {
 			static function ( ContainerInterface $container ): ModuleManager {
 				$registry = $container->get( ModuleRegistry::class );
 				$states   = $container->get( ModuleStateStoreInterface::class );
-				if ( ! $registry instanceof ModuleRegistry || ! $states instanceof ModuleStateStoreInterface ) {
+				$events   = $container->get( EventDispatcherInterface::class );
+				if ( ! $registry instanceof ModuleRegistry || ! $states instanceof ModuleStateStoreInterface || ! $events instanceof EventDispatcherInterface ) {
 					throw new LogicException( 'Invalid module service configuration.' );
 				}
-				return new ModuleManager( $registry, $states );
+				return new ModuleManager( $registry, $states, array(), $events );
 			}
 		);
 	}

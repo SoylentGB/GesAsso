@@ -7,6 +7,8 @@
 
 namespace AssoManager\Modules;
 
+use AssoManager\Events\Event;
+use AssoManager\Events\EventDispatcherInterface;
 use RuntimeException;
 
 final class ModuleManager {
@@ -20,8 +22,9 @@ final class ModuleManager {
 	 * @param ModuleRegistry            $registry Validated module catalogue.
 	 * @param ModuleStateStoreInterface $states Enabled state storage.
 	 * @param list<string>              $fundamental Core-owned list of mandatory module IDs.
+	 * @param EventDispatcherInterface|null $events Internal event delivery, when composed by Core.
 	 */
-	public function __construct( ModuleRegistry $registry, ModuleStateStoreInterface $states, array $fundamental = array() ) {
+	public function __construct( ModuleRegistry $registry, ModuleStateStoreInterface $states, array $fundamental = array(), private ?EventDispatcherInterface $events = null ) {
 		$this->registry    = $registry;
 		$this->states      = $states;
 		$this->fundamental = $fundamental;
@@ -50,6 +53,7 @@ final class ModuleManager {
 		}
 		$this->resolve( $id );
 		$this->states->set( $id, true );
+		$this->events?->dispatch( Event::create( 'module.activated', 'module', $id ) );
 	}
 
 	/**
@@ -71,6 +75,7 @@ final class ModuleManager {
 			}
 		}
 		$this->states->set( $id, false );
+		$this->events?->dispatch( Event::create( 'module.deactivated', 'module', $id ) );
 	}
 
 	/**

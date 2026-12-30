@@ -23,6 +23,9 @@ use AssoManager\Modules\DatabaseModuleStateStore;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Modules\ModuleStateStoreInterface;
+use AssoManager\Security\AuthorizationService;
+use AssoManager\Security\AuthorizationServiceInterface;
+use AssoManager\Security\PermissionManager;
 use AssoManager\Settings\SettingsManager;
 use AssoManager\Settings\SettingsRepository;
 use AssoManager\Settings\SettingsValidator;
@@ -42,6 +45,26 @@ final class ServiceProvider {
 	 * @return void
 	 */
 	public function register( Container $container ): void {
+		$container->set(
+			PermissionManager::class,
+			static function ( ContainerInterface $container ): PermissionManager {
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid audit service configuration.' );
+				}
+				return new PermissionManager( $audit );
+			}
+		);
+		$container->set(
+			AuthorizationServiceInterface::class,
+			static function ( ContainerInterface $container ): AuthorizationService {
+				$permissions = $container->get( PermissionManager::class );
+				if ( ! $permissions instanceof PermissionManager ) {
+					throw new LogicException( 'Invalid permission service configuration.' );
+				}
+				return new AuthorizationService( $permissions );
+			}
+		);
 		$container->set(
 			AuditLogger::class,
 			static function (): AuditLogger {

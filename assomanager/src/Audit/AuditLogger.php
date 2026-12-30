@@ -19,6 +19,8 @@ final class AuditLogger {
 		'settings.update_attempt'   => array( 'settings', 'update_attempt' ),
 		'module.activate_attempt'   => array( 'module', 'activate_attempt' ),
 		'module.deactivate_attempt' => array( 'module', 'deactivate_attempt' ),
+		'permission.grant_attempt'  => array( 'user', 'grant_attempt' ),
+		'permission.deny_attempt'   => array( 'user', 'deny_attempt' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

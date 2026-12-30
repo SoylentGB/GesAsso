@@ -53,8 +53,12 @@ final class CoreController {
 		$this->route( $id . '/deactivate', 'POST', 'deactivateModule', $admin, $this->moduleSchema() );
 		$settings_schema                         = $this->objectSchema( $this->settings->schema( 'global' ) );
 		$settings_schema['additionalProperties'] = false;
+		$settings_args                           = array();
+		foreach ( $settings_schema['properties'] as $key => $property ) {
+			$settings_args[ $key ] = array( 'type' => $property['type'][0] );
+		}
 		$this->route( '/settings', 'GET', 'getSettings', $admin, $settings_schema );
-		$this->route( '/settings', 'PATCH', 'updateSettings', $admin, $settings_schema );
+		$this->route( '/settings', 'PATCH', 'updateSettings', $admin, $settings_schema, $settings_args );
 		$this->route( '/me', 'GET', 'me', $user, $this->objectSchema( array(
 			'id'           => array( 'type' => 'integer' ),
 			'display_name' => array( 'type' => 'string' ),

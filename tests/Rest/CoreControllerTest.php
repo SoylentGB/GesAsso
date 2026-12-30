@@ -104,6 +104,7 @@ namespace AssoManager\Tests\Rest {
 			self::assertFalse( $schema['additionalProperties'] );
 			self::assertArrayHasKey( 'association.name', $schema['properties'] );
 			self::assertArrayNotHasKey( 'api.key', $schema['properties'] );
+			self::assertSame( 'string', RestTestState::$routes['/settings'][1][0]['args']['association.name']['type'] );
 		}
 
 		public function test_authentication_and_capability_are_checked_again_in_handlers_and_service(): void {
@@ -150,6 +151,7 @@ namespace AssoManager\Tests\Rest {
 			self::assertSame( array(), SettingsTestState::$options );
 			$invalid = $this->controller->updateSettings( new WP_REST_Request( array(), '{"memberships.default_duration":"12"}' ) );
 			self::assertSame( 400, $invalid->get_error_data()['status'] );
+			self::assertSame( 400, $this->controller->updateSettings( new WP_REST_Request( array(), '{"association.name":null}' ) )->get_error_data()['status'] );
 			self::assertSame( 400, $this->controller->updateSettings( new WP_REST_Request( array(), '{"api.key":"value"}' ) )->get_error_data()['status'] );
 			self::assertSame( 400, $this->controller->updateSettings( new WP_REST_Request( array(), '[]' ) )->get_error_data()['status'] );
 			$updated = $this->controller->updateSettings( new WP_REST_Request( array(), '{"association.name":"Test"}' ) );

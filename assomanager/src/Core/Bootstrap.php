@@ -14,27 +14,21 @@ use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
-<<<<<<< HEAD
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\MembershipService;
 use AssoManager\Members\PortalService;
 use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonService;
-=======
 use AssoManager\Memberships\MembershipTypeService;
->>>>>>> refs/remotes/origin/main
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
-<<<<<<< HEAD
 use AssoManager\Rest\MembersController;
 use AssoManager\Rest\PaymentsController;
 use AssoManager\Rest\PortalController;
-=======
 use AssoManager\Rest\MembershipTypeController;
->>>>>>> refs/remotes/origin/main
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -115,7 +109,6 @@ final class Bootstrap {
 		}
 		$rest = new CoreController( new ModuleAdministration( $modules, $manager ), $settings, $authorization );
 		add_action( 'rest_api_init', array( $rest, 'register' ) );
-<<<<<<< HEAD
 		$people      = $container->get( PersonService::class );
 		$memberships = $container->get( MembershipService::class );
 		if ( ! $people instanceof PersonService || ! $memberships instanceof MembershipService ) {
@@ -133,7 +126,6 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid portal service configuration.' );
 		}
 		add_action( 'rest_api_init', array( new PortalController( $portal, $links ), 'register' ) );
-=======
 		$types = $container->get( MembershipTypeService::class );
 		if ( ! $types instanceof MembershipTypeService ) {
 			throw new LogicException( 'Invalid membership type service configuration.' );
@@ -142,7 +134,6 @@ final class Bootstrap {
 		if ( is_admin() ) {
 			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
 		}
->>>>>>> refs/remotes/origin/main
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

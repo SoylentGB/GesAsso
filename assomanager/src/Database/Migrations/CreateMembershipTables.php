@@ -37,8 +37,8 @@ final class CreateMembershipTables implements MigrationInterface {
 				KEY name (last_name, first_name),
 				KEY email (email)',
 			'asm_membership_types' => 'id bigint unsigned NOT NULL AUTO_INCREMENT,
-				label varchar(100) NOT NULL,
-				default_amount_cents int unsigned NOT NULL,
+				label varchar(191) NOT NULL,
+				default_amount_cents bigint unsigned NOT NULL,
 				duration_months smallint unsigned NOT NULL,
 				active tinyint unsigned NOT NULL,
 				created_at datetime NOT NULL,
@@ -106,6 +106,14 @@ final class CreateMembershipTables implements MigrationInterface {
 			) ) {
 				throw new RuntimeException( 'Cannot create membership tables.' );
 			}
+		}
+		if ( false === $this->db->query(
+			$this->db->prepare(
+				'ALTER TABLE %i MODIFY label varchar(191) NOT NULL, MODIFY default_amount_cents bigint unsigned NOT NULL',
+				$this->db->prefix . 'asm_membership_types'
+			)
+		) ) {
+			throw new RuntimeException( 'Cannot update membership type table.' );
 		}
 	}
 

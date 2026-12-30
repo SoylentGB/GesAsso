@@ -49,10 +49,6 @@ final class MembersController {
 		$this->route( '/members/import', 'POST', 'importMembers', 'asm_create_members' );
 		$this->route( '/members/(?P<id>\d+)', 'GET', 'getMember', 'asm_view_members', $id );
 		$this->route( '/members/(?P<id>\d+)', 'PATCH', 'updateMember', 'asm_edit_members', $id );
-		$this->route( '/membership-types', 'GET', 'listTypes', 'asm_view_members' );
-		$this->route( '/membership-types', 'POST', 'createType', 'asm_manage_memberships' );
-		$this->route( '/membership-types/(?P<id>\d+)', 'PATCH', 'updateType', 'asm_manage_memberships', $id );
-		$this->route( '/public/membership-types', 'GET', 'publicTypes', null );
 		$this->route( '/membership-applications', 'POST', 'apply', null );
 		$this->route(
 			'/memberships',
@@ -153,24 +149,6 @@ final class MembersController {
 	}
 
 	/** @return list<array<string, mixed>>|WP_Error */
-	public function listTypes(): array|WP_Error {
-		return $this->guard( fn(): array => $this->memberships->types() );
-	}
-
-	public function createType( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		return $this->guard( fn(): WP_REST_Response => $this->created( $this->memberships->createType( $this->body( $request ) ) ) );
-	}
-
-	/** @return array<string, mixed>|WP_Error */
-	public function updateType( WP_REST_Request $request ): array|WP_Error {
-		return $this->guard( fn(): array => $this->memberships->updateType( (int) $request['id'], $this->body( $request ) ) );
-	}
-
-	/** @return list<array<string, mixed>>|WP_Error */
-	public function publicTypes(): array|WP_Error {
-		return $this->guard( fn(): array => $this->memberships->publicTypes() );
-	}
-
 	/** Public request: rate limited, honeypot protected and answered generically. */
 	public function apply( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return $this->guard(

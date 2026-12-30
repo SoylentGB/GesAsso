@@ -19,7 +19,7 @@ use ReflectionClass;
 use WP_Error;
 
 final class MembersControllerTest extends TestCase {
-	private const PUBLIC_ROUTES = array( '/public/membership-types', '/membership-applications' );
+	private const PUBLIC_ROUTES = array( '/membership-applications' );
 
 	protected function setUp(): void {
 		RestTestState::$routes = array();

@@ -33,6 +33,9 @@ final class AuditLogger {
 		'membership.accept'         => array( 'membership', 'accept' ),
 		'membership.refuse'         => array( 'membership', 'refuse' ),
 		'membership.cancel'         => array( 'membership', 'cancel' ),
+		'payment.record'            => array( 'payment', 'record' ),
+		'payment.refund'            => array( 'payment', 'refund' ),
+		'payment.receipt'           => array( 'payment', 'receipt' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

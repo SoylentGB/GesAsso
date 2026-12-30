@@ -14,6 +14,7 @@ use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Members\MembershipService;
+use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonService;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Modules\ModuleManager;
@@ -21,6 +22,7 @@ use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
 use AssoManager\Rest\MembersController;
+use AssoManager\Rest\PaymentsController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
@@ -107,6 +109,11 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid member service configuration.' );
 		}
 		add_action( 'rest_api_init', array( new MembersController( $people, $memberships, $authorization ), 'register' ) );
+		$payments = $container->get( PaymentService::class );
+		if ( ! $payments instanceof PaymentService ) {
+			throw new LogicException( 'Invalid payment service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new PaymentsController( $payments, $authorization ), 'register' ) );
 		self::$booted = true;
 		$events       = $container->get( EventDispatcherInterface::class );
 		if ( ! $events instanceof EventDispatcherInterface ) {

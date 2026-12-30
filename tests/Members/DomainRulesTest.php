@@ -7,6 +7,7 @@
 
 namespace AssoManager\Tests\Members;
 
+use AssoManager\Members\Balance;
 use AssoManager\Members\MembersException;
 use AssoManager\Members\MembershipStatus;
 use AssoManager\Members\PeopleCsv;
@@ -67,5 +68,25 @@ final class DomainRulesTest extends TestCase {
 		self::assertSame( 'invalid_columns', $rows[3]['error'] );
 		$this->expectException( MembersException::class );
 		PeopleCsv::parse( "first_name,last_name\nAda,Lovelace\n" );
+	}
+
+	public function test_balance_statuses_follow_their_priority(): void {
+		$paid     = array( 'amount_cents' => 500, 'status' => 'confirme' );
+		$refunded = array( 'amount_cents' => 500, 'status' => 'rembourse' );
+		$cases    = array(
+			array( 2000, array(), 'en_attente', 'en_attente_paiement', '2027-02-01' ),
+			array( 2000, array( $paid ), 'partielle', 'en_attente_paiement', '2027-02-01' ),
+			array( 2000, array( $paid ), 'en_retard', 'en_attente_paiement', '2027-02-02' ),
+			array( 500, array( $paid ), 'payee', 'active', '2027-02-02' ),
+			array( 0, array(), 'payee', 'active', '2027-02-02' ),
+			array( 2000, array( $refunded ), 'remboursee', 'en_attente_paiement', '2027-02-01' ),
+			array( 2000, array( $paid ), 'annulee', 'annulee', '2027-02-01' ),
+		);
+		foreach ( $cases as [ $amount, $payments, $expected, $membership, $today ] ) {
+			self::assertSame( $expected, Balance::summarize( $amount, $payments, '2027-02-01', $membership, $today )['status'] );
+		}
+		self::assertTrue( Balance::summarize( 2000, array( $refunded ), '2027-02-01', 'active', '2027-03-01' )['late'] );
+		self::assertSame( 1500, Balance::summarize( 2000, array( $paid, $refunded ), '2027-02-01', 'active', '2027-01-01' )['balance_cents'] );
+		self::assertSame( 'expiree', MembershipStatus::afterSettlement( '2025-01-01', '2025-12-31', '2027-01-01' ) );
 	}
 }

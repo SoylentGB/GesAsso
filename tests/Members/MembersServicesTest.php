@@ -15,6 +15,8 @@ use AssoManager\Members\Access;
 use AssoManager\Members\MembersException;
 use AssoManager\Members\MembershipRepository;
 use AssoManager\Members\MembershipService;
+use AssoManager\Members\PaymentRepository;
+use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonRepository;
 use AssoManager\Members\PersonService;
 use AssoManager\Members\Transaction;
@@ -32,12 +34,13 @@ final class MembersServicesTest extends TestCase {
 	private wpdb $db;
 	private PersonService $people;
 	private MembershipService $memberships;
+	private PaymentService $payments;
 	/** @var array<string, bool> */
 	private array $granted;
 
 	protected function setUp(): void {
 		$this->db      = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
-		$this->granted = array_fill_keys( array( 'asm_view_members', 'asm_create_members', 'asm_edit_members', 'asm_manage_memberships' ), true );
+		$this->granted = array_fill_keys( array( 'asm_view_members', 'asm_create_members', 'asm_edit_members', 'asm_manage_memberships', 'asm_manage_payments' ), true );
 		AuditTestState::$actor = 42;
 		( new CreateMembershipTables( $this->db ) )->up();
 		( new CreateAuditLogs( $this->db ) )->up();
@@ -56,6 +59,7 @@ final class MembersServicesTest extends TestCase {
 		$people      = new PersonRepository( $this->db );
 		$this->people      = new PersonService( $people, $transaction, $access, $audit );
 		$this->memberships = new MembershipService( $people, new MembershipRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15' );
+		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), new MembershipRepository( $this->db ), $people, $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso', 'association.address' => '1 rue X' ), static fn(): string => '2027-06-15' );
 	}
 
 	protected function tearDown(): void {
@@ -201,5 +205,80 @@ final class MembersServicesTest extends TestCase {
 			self::assertNotInstanceOf( MembersException::class, $error );
 		}
 		self::assertSame( 1, $this->rows( 'asm_people' ) );
+	}
+
+	/** @return array{0:int,1:int} Membership and due IDs, accepted with a 2 000 cent due. */
+	private function accepted( string $start = '2027-01-01', string $email = 'ada@example.org' ): array {
+		[ , $id ] = $this->request( 2000, $start, $email );
+		return array( $id, $this->memberships->decide( $id, 'accept', 'decision-' . $id, '2027-02-01' )['due']['id'] );
+	}
+
+	/** @return array<string, mixed> */
+	private function pay( int $due, int $amount, string $key ): array {
+		return $this->payments->record( $due, array( 'amount_cents' => $amount, 'method' => 'cheque', 'payment_date' => '2027-01-10', 'reference' => 'CHQ-1', 'operation_key' => $key ) );
+	}
+
+	public function test_partial_then_full_payment_settles_and_activates(): void {
+		[ $membership, $due ] = $this->accepted();
+		self::assertSame( 'en_retard', $this->payments->due( $due )['status'] );
+		$first = $this->pay( $due, 500, 'payment-key-1' );
+		self::assertSame( $first, $this->pay( $due, 500, 'payment-key-1' ) );
+		self::assertSame( 1, $this->rows( 'asm_payments' ) );
+		$summary = $this->payments->due( $due );
+		self::assertSame( array( 1500, 'en_retard' ), array( $summary['balance_cents'], $summary['status'] ) );
+		$this->expectError( 'asm_operation_conflict', 409, fn() => $this->pay( $due, 600, 'payment-key-1' ) );
+		$this->expectError( 'asm_overpayment', 409, fn() => $this->pay( $due, 1501, 'payment-key-2' ) );
+		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
+		$this->pay( $due, 1500, 'payment-key-3' );
+		$summary = $this->payments->due( $due );
+		self::assertSame( array( 0, 'payee', 2000 ), array( $summary['balance_cents'], $summary['status'], $summary['paid_cents'] ) );
+		self::assertSame( 'active', $this->memberships->get( $membership )['status'] );
+		$this->expectError( 'asm_overpayment', 409, fn() => $this->pay( $due, 1, 'payment-key-4' ) );
+	}
+
+	public function test_refund_reopens_the_balance_and_keeps_the_trace(): void {
+		[ $membership, $due ] = $this->accepted();
+		$payment = $this->pay( $due, 2000, 'payment-key-1' )['id'];
+		self::assertSame( 'rembourse', $this->payments->refund( $payment, 'refund-key-1' )['status'] );
+		self::assertSame( $this->payments->refund( $payment, 'refund-key-1' ), $this->payments->refund( $payment, 'refund-key-1' ) );
+		$this->expectError( 'asm_status_conflict', 409, fn() => $this->payments->refund( $payment, 'refund-key-2' ) );
+		$summary = $this->payments->due( $due );
+		self::assertSame( array( 2000, 'remboursee', 1 ), array( $summary['balance_cents'], $summary['status'], count( $summary['payments'] ) ) );
+		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
+		$this->expectError( 'asm_not_found', 404, fn() => $this->payments->receipt( $payment ) );
+	}
+
+	public function test_settling_a_past_period_does_not_reactivate_it(): void {
+		[ $membership, $due ] = $this->accepted( '2025-01-01' );
+		$this->pay( $due, 2000, 'payment-key-1' );
+		self::assertSame( 'expiree', $this->memberships->get( $membership )['status'] );
+	}
+
+	public function test_receipts_exist_only_for_confirmed_paid_dues(): void {
+		[ , $due ] = $this->accepted();
+		$payment   = $this->pay( $due, 500, 'payment-key-1' )['id'];
+		$receipt   = $this->payments->receipt( $payment );
+		self::assertSame( array( 'Asso', 500, 'Lovelace' ), array( $receipt['association']['name'], $receipt['amount_cents'], $receipt['person']['last_name'] ) );
+		[ , $free ] = $this->request( 0, '2027-01-01', 'free@example.org' );
+		self::assertSame( 'payee', $this->payments->due( $this->memberships->decide( $free, 'accept', 'decision-free', null )['due']['id'] )['status'] );
+		$this->expectError( 'asm_not_found', 404, fn() => $this->payments->receipt( 999 ) );
+		$this->granted['asm_manage_payments'] = false;
+		$this->expectError( 'rest_forbidden', 403, fn() => $this->payments->receipt( $payment ) );
+	}
+
+	public function test_cancelled_dues_refuse_payments_and_dashboard_follows_rights(): void {
+		[ $membership, $due ] = $this->accepted();
+		$this->memberships->cancel( $membership );
+		$this->expectError( 'asm_due_cancelled', 409, fn() => $this->pay( $due, 100, 'payment-key-1' ) );
+		self::assertSame( 'annulee', $this->payments->due( $due )['status'] );
+		[ $second, $other ] = $this->accepted( '2027-01-01', 'bob@example.org' );
+		$this->pay( $other, 700, 'payment-key-2' );
+		$dashboard = $this->payments->dashboard();
+		self::assertSame( 1, $dashboard['memberships']['en_attente_paiement'] );
+		self::assertSame( 1, $dashboard['memberships']['annulee'] );
+		self::assertSame( array( 2000, 700, 1300, 1 ), array_values( $dashboard['dues'] ) );
+		$this->granted['asm_manage_payments'] = false;
+		self::assertArrayNotHasKey( 'dues', $this->payments->dashboard() );
+		self::assertSame( 'en_attente_paiement', $this->memberships->get( $second )['status'] );
 	}
 }

@@ -26,6 +26,8 @@ use AssoManager\Files\PrivateFileStorage;
 use AssoManager\Members\Access;
 use AssoManager\Members\MembershipRepository;
 use AssoManager\Members\MembershipService;
+use AssoManager\Members\PaymentRepository;
+use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonRepository;
 use AssoManager\Members\PersonService;
 use AssoManager\Members\Transaction;
@@ -163,6 +165,26 @@ final class ServiceProvider {
 					throw new LogicException( 'Invalid membership service configuration.' );
 				}
 				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			PaymentService::class,
+			static function ( ContainerInterface $container ): PaymentService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid payment service configuration.' );
+				}
+				// A payments manager may print the association's identity without holding the settings capability.
+				$association = static function (): array {
+					$settings = new SettingsRepository();
+					return array(
+						'association.name'    => $settings->get( 'global', 'association.name' ),
+						'association.address' => $settings->get( 'global', 'association.address' ),
+					);
+				};
+				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
 			}
 		);
 		$container->set(

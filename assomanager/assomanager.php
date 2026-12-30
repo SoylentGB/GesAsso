@@ -105,3 +105,7 @@ if ( assomanager_prerequisite_error() ) {
 require_once __DIR__ . '/vendor/autoload.php';
 
 add_action( 'plugins_loaded', array( 'AssoManager\Core\Bootstrap', 'boot' ) );
+
+if ( is_admin() ) {
+	( new \AssoManager\Admin\AdminPage( __FILE__ ) )->hook();
+}

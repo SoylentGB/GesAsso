@@ -252,6 +252,30 @@ final class MembershipRepository {
 		}
 	}
 
+	/**
+	 * Membership counts by effective status, computed in SQL from the local date.
+	 *
+	 * @param string $today Local date.
+	 * @return array<string, int>
+	 */
+	public function statusCounts( string $today ): array {
+		$rows = $this->db->get_results(
+			$this->db->prepare(
+				"SELECT CASE WHEN status IN ('validee','active') AND end_date < %s THEN 'expiree' WHEN status IN ('validee','active') AND start_date <= %s THEN 'active' WHEN status IN ('validee','active') THEN 'validee' ELSE status END AS effective, COUNT(*) AS total FROM %i GROUP BY effective", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Static statuses.
+				$today,
+				$today,
+				$this->t( 'asm_memberships' )
+			),
+			ARRAY_A
+		);
+		$this->check();
+		$counts = array_fill_keys( MembershipStatus::ALL, 0 );
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$counts[ (string) $row['effective'] ] = (int) $row['total'];
+		}
+		return $counts;
+	}
+
 	private function t( string $name ): string {
 		return $this->db->prefix . $name;
 	}

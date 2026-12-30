@@ -31,9 +31,9 @@ final class MembershipStatus {
 
 	private const TRANSITIONS = array(
 		self::REQUEST          => array( self::REFUSED, self::AWAITING_PAYMENT, self::VALIDATED, self::ACTIVE ),
-		self::AWAITING_PAYMENT => array( self::CANCELLED, self::VALIDATED, self::ACTIVE ),
-		self::VALIDATED        => array( self::ACTIVE, self::EXPIRED ),
-		self::ACTIVE           => array( self::EXPIRED ),
+		self::AWAITING_PAYMENT => array( self::CANCELLED, self::VALIDATED, self::ACTIVE, self::EXPIRED ),
+		self::VALIDATED        => array( self::ACTIVE, self::EXPIRED, self::AWAITING_PAYMENT ),
+		self::ACTIVE           => array( self::EXPIRED, self::AWAITING_PAYMENT ),
 	);
 
 	/**
@@ -56,6 +56,20 @@ final class MembershipStatus {
 	public static function afterAcceptance( int $amount_cents, string $start_date, string $today ): string {
 		if ( $amount_cents > 0 ) {
 			return self::AWAITING_PAYMENT;
+		}
+		return $today >= $start_date ? self::ACTIVE : self::VALIDATED;
+	}
+
+	/**
+	 * Status once the due is settled; settling a past period never reactivates it.
+	 *
+	 * @param string $start_date Period start.
+	 * @param string $end_date Period end.
+	 * @param string $today Local date.
+	 */
+	public static function afterSettlement( string $start_date, string $end_date, string $today ): string {
+		if ( $today > $end_date ) {
+			return self::EXPIRED;
 		}
 		return $today >= $start_date ? self::ACTIVE : self::VALIDATED;
 	}

@@ -38,4 +38,14 @@ final class Access {
 			throw new MembersException( 'rest_forbidden', 403 );
 		}
 	}
+
+	/**
+	 * Non-throwing capability check, to shape responses by effective rights.
+	 *
+	 * @param string $capability Core capability.
+	 */
+	public function can( string $capability ): bool {
+		$user = ( $this->current_user )();
+		return $user > 0 && $this->authorization->can( $user, $capability );
+	}
 }

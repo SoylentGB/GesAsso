@@ -1,5 +1,5 @@
 # GesAsso
-Module WorPress de gestion d'une association loi 1901.
+Module WordPress de gestion d'une association loi 1901.
 
 ## Documentation
 
@@ -7,6 +7,92 @@ Module WorPress de gestion d'une association loi 1901.
 - [Spécification technique du Core](docs/specification-technique-core.md)
 - [Plan d'organisation du développement](docs/plan-de-developpement.md)
 - [Matrice de compatibilité WordPress / PHP / MySQL-MariaDB](docs/cahier-des-charges-v2.md#211-matrice-de-compatibilité)
+- [Architecture actuelle](#architecture)
+- [Guide d'installation et de mise à jour](#installation-et-mise-à-jour)
+- [Guide développeur et conventions](#développement-et-conventions)
+
+## Architecture
+
+La [spécification technique](docs/specification-technique-core.md) décrit
+l'architecture cible ; les [ADR](docs/adr/) expliquent les décisions. Le code
+présent dans le dépôt ne réalise pas nécessairement toutes les fonctionnalités
+prévues. Le Core est autonome et ne requiert pas de plugin Premium.
+
+| Partie | Responsabilité actuelle |
+|---|---|
+| `assomanager/assomanager.php` | Prérequis, hooks WordPress, activation et démarrage |
+| `src/Core/` | Bootstrap, conteneur et composition explicite des services |
+| `src/Modules/` | Découverte, validation des dépendances et état des modules |
+| `src/Database/` | Migrations et historique, avec le préfixe WordPress |
+| `src/Security/`, `src/Settings/`, `src/Audit/`, `src/Files/`, `src/Events/` | Services transverses et contrats |
+| `src/Members/`, `src/Memberships/` | Services et persistance des personnes, adhésions et paiements |
+| `src/Rest/`, `src/Admin/`, `src/Portal/` | Adaptateurs REST et interfaces WordPress |
+| `assets/src/`, `admin/`, `portal/` | Code JavaScript des interfaces ; le bundle React est généré dans `assets/build/` |
+| `tests/` | Tests PHP ; les tests JavaScript sont à côté du code dans `assets/src/lib/` |
+
+Les chemins `src/`, `assets/`, `admin/` et `portal/` ci-dessus sont relatifs à
+`assomanager/`. L'entrée WordPress vérifie les prérequis puis lance le bootstrap
+sur `plugins_loaded`. Celui-ci applique les migrations si nécessaire, compose
+les services via `ServiceProvider`, démarre les modules et enregistre les routes
+REST et les interfaces. Les contrôleurs et services utilisent les autorisations ;
+les repositories accèdent aux tables via `$wpdb`. Les points d'extension et
+contrats effectivement disponibles sont détaillés dans le guide ci-dessous.
+
+## Installation et mise à jour
+
+### Prérequis
+
+Prévoir un site WordPress **non multisite** en HTTPS, WordPress 7.0 au minimum,
+PHP 64 bits 8.3 ou supérieur, `mysqli`, et MySQL 8.4 ou MariaDB 10.11 avec
+InnoDB et `utf8mb4`. Consulter la [matrice de compatibilité](docs/cahier-des-charges-v2.md#211-matrice-de-compatibilité)
+pour les branches ciblées : les versions supérieures ne sont pas toutes garanties.
+Le compte de base de données doit pouvoir créer et modifier les tables. Pour les
+fichiers privés, prévoir aussi `fileinfo` et un répertoire protégé
+([configuration](#fichiers-privés)). Le plugin vérifie PHP, WordPress,
+le multisite et son autoloader à l'activation ; vérifier les autres prérequis
+auprès de l'hébergeur.
+
+### Préparer et installer le plugin
+
+Depuis une copie du dépôt, sur une machine disposant de Composer 2 et Node.js 24,
+exécuter à la racine :
+
+```sh
+composer install --working-dir=assomanager --no-dev --optimize-autoloader
+npm ci --ignore-scripts
+npm run build
+```
+
+Copier le dossier `assomanager/` ainsi préparé dans `wp-content/plugins/` du site,
+avec `vendor/` et `assets/build/` ; ne pas copier le dépôt entier comme plugin.
+Activer **AssoManager Core** dans **Extensions** avec un compte administrateur.
+L'activation crée les tables et installe la capacité de gestion des paramètres ;
+elle peut être relancée sans supprimer les données. Dans **AssoManager →
+Assistant d'installation**, renseigner l'identité, les coordonnées, l'exercice,
+les adhésions et les modules, puis vérifier et terminer. Le nom et le courriel
+sont nécessaires pour terminer. L'étape Responsables est en lecture seule.
+
+Vérifier que le menu et l'assistant sont accessibles, que les pages affichent
+leur contenu et qu'aucune erreur de migration n'est signalée. Si les pages
+n'affichent que leur titre, vérifier la présence de `assets/build/admin.js` et
+`assets/build/admin.asset.php`. En cas de refus d'activation, vérifier les
+prérequis et `assomanager/vendor/autoload.php`.
+
+### Mise à jour, reprise et désinstallation
+
+Avant toute mise à jour, sauvegarder la base, le dossier privé et les fichiers du
+site, puis vérifier la compatibilité et essayer la mise à jour sur une copie.
+Remplacer le dossier du plugin par une version préparée avec son autoloader et
+son bundle, puis ouvrir l'administration avec un compte autorisé à activer les
+extensions pour déclencher les migrations. Vérifier les notifications et le
+fonctionnement du site avant de le remettre en service.
+
+Si une migration est en cours, attendre puis réessayer ; en cas d'échec, consulter
+`<préfixe WordPress>asm_migrations`, corriger la cause et recharger
+l'administration ou réactiver le plugin. Voir [Migrations et reprise](#migrations-et-reprise).
+La désactivation et la désinstallation conservent les données et réglages : ne
+pas confondre désinstallation et purge. Toute suppression manuelle exige une
+sauvegarde et une procédure tenant compte des obligations de conservation.
 
 ## Développement et conventions
 
@@ -25,6 +111,11 @@ npm run build
 composer audit --locked
 npm audit
 ```
+
+`composer check` exécute PHPCS et PHPStan, pas PHPUnit. Pour lancer `composer test`,
+préparer également l'autoloader du plugin, les sources WordPress et une base
+dédiée comme indiqué dans [Migrations et reprise](#migrations-et-reprise).
+`npm run start` reconstruit le bundle en mode développement à chaque modification.
 
 Les fichiers `composer.lock` et `package-lock.json` sont versionnés pour utiliser
 les mêmes dépendances en local et en CI. Ne pas versionner `vendor/`,
@@ -52,7 +143,7 @@ le schéma est à jour ; les visites publiques ne déclenchent pas de mise à jo
 Aucune tâche n’est planifiée. Activation,
 désactivation et désinstallation ne suppriment aucune donnée ni aucun réglage ;
 prévoir une sauvegarde et respecter les obligations de conservation avant toute
-suppression manuelle. Les modules métier seront ajoutés dans les lots suivants.
+suppression manuelle.
 
 ### Modules
 
@@ -92,7 +183,6 @@ aucune donnée et ne retirent pas les hooks déjà enregistrés. Le stockage fou
 est `DatabaseModuleStateStore` : les états explicites survivent aux requêtes dans
 `asm_modules`, sans enregistrer ni écraser les valeurs par défaut du manifeste.
 `MemoryModuleStateStore` reste disponible pour les usages sans base de données.
-Aucune interface d’administration de ces états n’est encore proposée.
 
 ### Migrations et reprise
 

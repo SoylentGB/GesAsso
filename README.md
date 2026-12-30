@@ -94,6 +94,15 @@ La désactivation et la désinstallation conservent les données et réglages : 
 pas confondre désinstallation et purge. Toute suppression manuelle exige une
 sauvegarde et une procédure tenant compte des obligations de conservation.
 
+### Portail adhérent
+
+Ajouter le shortcode `[assomanager_portal]` à une page WordPress. Le visiteur
+doit se connecter avec son compte lié à une fiche adhérent : il peut alors
+modifier ses coordonnées, consulter ses adhésions, cotisations et reçus, et
+demander un renouvellement. Le mot de passe reste géré par WordPress. Un compte
+non lié doit contacter l'association ; une liaison proposée doit être confirmée
+par le titulaire. Exclure les pages et réponses authentifiées des caches publics.
+
 ## Développement et conventions
 
 Prérequis : PHP 8.3 minimum (branches prises en charge : 8.3, 8.4, 8.5), Composer 2,

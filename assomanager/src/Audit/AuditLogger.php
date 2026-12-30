@@ -1,0 +1,61 @@
+<?php
+/**
+ * Minimal, structured audit recording.
+ *
+ * @package AssoManager
+ */
+
+namespace AssoManager\Audit;
+
+use InvalidArgumentException;
+use RuntimeException;
+use wpdb;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Audit records must be written synchronously without caching.
+
+final class AuditLogger {
+	/** @var array<string, array{string, string}> */
+	private const EVENTS = array(
+		'settings.update_attempt'   => array( 'settings', 'update_attempt' ),
+		'module.activate_attempt'   => array( 'module', 'activate_attempt' ),
+		'module.deactivate_attempt' => array( 'module', 'deactivate_attempt' ),
+	);
+
+	/** @param wpdb $db WordPress database connection. */
+	public function __construct( private wpdb $db ) {
+	}
+
+	/**
+	 * Record a known operation without accepting arbitrary context or values.
+	 *
+	 * @param string      $event_type Catalogued event type.
+	 * @param int|null    $entity_id Internal numeric resource ID when available.
+	 * @param string|null $correlation_id Optional 32-character lowercase hexadecimal correlation ID.
+	 * @return string Correlation ID.
+	 */
+	public function record( string $event_type, ?int $entity_id = null, ?string $correlation_id = null ): string {
+		if ( ! isset( self::EVENTS[ $event_type ] ) || ( null !== $entity_id && $entity_id < 1 ) || ( null !== $correlation_id && ! preg_match( '/^[a-f0-9]{32}$/D', $correlation_id ) ) ) {
+			throw new InvalidArgumentException( 'Invalid audit event.' );
+		}
+		$correlation_id ??= bin2hex( random_bytes( 16 ) );
+		$actor            = get_current_user_id();
+		$result           = $this->db->insert(
+			$this->db->prefix . 'asm_audit_logs',
+			array(
+				'event_type'     => $event_type,
+				'actor_user_id'  => $actor > 0 ? $actor : null,
+				'entity_type'    => self::EVENTS[ $event_type ][0],
+				'entity_id'      => $entity_id,
+				'action'         => self::EVENTS[ $event_type ][1],
+				'context'        => '{}',
+				'created_at'     => gmdate( 'Y-m-d H:i:s' ),
+				'correlation_id' => $correlation_id,
+			),
+			array( '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s' )
+		);
+		if ( 1 !== $result ) {
+			throw new RuntimeException( 'Cannot save audit event.' );
+		}
+		return $correlation_id;
+	}
+}

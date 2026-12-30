@@ -7,6 +7,9 @@
 
 namespace AssoManager\Tests\Events;
 
+use AssoManager\Audit\AuditLogger;
+use AssoManager\Audit\AuditRepository;
+use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventInterface;
 use AssoManager\Modules\MemoryModuleStateStore;
@@ -16,6 +19,10 @@ use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Modules\ModuleStateStoreInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+
+use function AssoManager\Tests\database;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests manipulate isolated audit tables.
 
 final class EventTestModule implements ModuleInterface {
 	/** {@inheritDoc} */
@@ -87,5 +94,28 @@ final class ModuleEventsTest extends TestCase {
 		self::assertTrue( $states->get( 'example' ) );
 		$manager->disable( 'example' );
 		self::assertFalse( $states->get( 'example' ) );
+	}
+
+	public function test_module_changes_are_recorded_and_fail_closed(): void {
+		$db = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
+		try {
+			( new CreateAuditLogs( $db ) )->up();
+			$states  = new MemoryModuleStateStore();
+			$manager = new ModuleManager( $this->registry, $states, array(), null, new AuditLogger( $db ) );
+			$manager->enable( 'example' );
+			$manager->enable( 'example' );
+			$manager->disable( 'example' );
+			self::assertSame( array( 'module.deactivate_attempt', 'module.activate_attempt' ), array_column( ( new AuditRepository( $db ) )->latest(), 'event_type' ) );
+			$db->query( $db->prepare( 'DROP TABLE %i', $db->prefix . 'asm_audit_logs' ) );
+			try {
+				$manager->enable( 'example' );
+				self::fail( 'A module change without an audit record was accepted.' );
+			} catch ( RuntimeException $error ) {
+				self::assertFalse( $states->get( 'example' ) );
+			}
+		} finally {
+			$db->query( $db->prepare( 'DROP TABLE IF EXISTS %i', $db->prefix . 'asm_audit_logs' ) );
+			$db->close();
+		}
 	}
 }

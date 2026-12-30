@@ -7,6 +7,7 @@
 
 namespace AssoManager\Settings;
 
+use AssoManager\Audit\AuditLogger;
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
@@ -23,8 +24,9 @@ final class SettingsManager {
 	 *
 	 * @param SettingsRepository $repository Options API storage.
 	 * @param SettingsValidator  $validator Value validator.
+	 * @param AuditLogger|null   $audit Audit journal when composed by Core.
 	 */
-	public function __construct( private SettingsRepository $repository, private SettingsValidator $validator ) {
+	public function __construct( private SettingsRepository $repository, private SettingsValidator $validator, private ?AuditLogger $audit = null ) {
 		foreach ( array(
 			'association.name', 'association.acronym', 'association.rna', 'association.siret',
 			'association.address', 'general.locale', 'memberships.renewal_policy', 'security.retention_policy',
@@ -103,6 +105,7 @@ final class SettingsManager {
 		$this->authorize();
 		$definition = $this->definition( $scope, $key );
 		$this->validator->validate( $definition['type'], $value, $definition['validate'] );
+		$this->audit?->record( 'settings.update_attempt' );
 		$this->repository->set( $scope, $key, $value );
 	}
 

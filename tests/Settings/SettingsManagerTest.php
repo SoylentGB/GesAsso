@@ -72,8 +72,11 @@ function update_option( string $name, mixed $value, mixed $autoload = null ): bo
 
 namespace AssoManager\Tests\Settings;
 
+use AssoManager\Audit\AuditLogger;
+use AssoManager\Audit\AuditRepository;
 use AssoManager\Core\Container;
 use AssoManager\Core\ServiceProvider;
+use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Settings\SettingsCapabilities;
 use AssoManager\Settings\SettingsManager;
 use AssoManager\Settings\SettingsRepository;
@@ -83,6 +86,10 @@ use AssoManager\Settings\SettingsValidator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+
+use function AssoManager\Tests\database;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests manipulate isolated audit tables.
 
 final class SettingsManagerTest extends TestCase {
 	private SettingsManager $manager;
@@ -216,8 +223,39 @@ final class SettingsManagerTest extends TestCase {
 	}
 
 	public function test_service_is_registered(): void {
-		$container = new Container();
-		( new ServiceProvider() )->register( $container );
-		self::assertInstanceOf( SettingsManager::class, $container->get( SettingsManager::class ) );
+		global $wpdb;
+		$previous = $wpdb;
+		$wpdb     = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
+		try {
+			$container = new Container();
+			( new ServiceProvider() )->register( $container );
+			self::assertInstanceOf( SettingsManager::class, $container->get( SettingsManager::class ) );
+		} finally {
+			$wpdb->close();
+			$wpdb = $previous;
+		}
+	}
+
+	public function test_setting_attempts_never_include_values_and_fail_closed(): void {
+		$db = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
+		try {
+			( new CreateAuditLogs( $db ) )->up();
+			$manager = new SettingsManager( new SettingsRepository(), new SettingsValidator(), new AuditLogger( $db ) );
+			$manager->set( 'global', 'association.email', 'person@example.org' );
+			$rows = ( new AuditRepository( $db ) )->latest();
+			self::assertCount( 1, $rows );
+			self::assertSame( 'settings.update_attempt', $rows[0]['event_type'] );
+			self::assertStringNotContainsString( 'person@example.org', implode( ' ', array_map( 'strval', $rows[0] ) ) );
+			$db->query( $db->prepare( 'DROP TABLE %i', $db->prefix . 'asm_audit_logs' ) );
+			try {
+				$manager->set( 'global', 'association.email', 'other@example.org' );
+				self::fail( 'Setting write succeeded without an audit record.' );
+			} catch ( RuntimeException $error ) {
+				self::assertSame( 'person@example.org', $manager->get( 'global', 'association.email' ) );
+			}
+		} finally {
+			$db->query( $db->prepare( 'DROP TABLE IF EXISTS %i', $db->prefix . 'asm_audit_logs' ) );
+			$db->close();
+		}
 	}
 }

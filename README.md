@@ -172,6 +172,35 @@ erreur. Ne pas exposer cette valeur dans une réponse, un journal ou un audit.
 Cette séparation ne protège pas contre du code PHP tiers déjà exécuté sur le
 serveur. Les données métier structurées restent dans leurs propres tables.
 
+### Journal d'audit
+
+La migration crée `asm_audit_logs` en InnoDB. `AuditLogger::record()` accepte
+uniquement les types d'événements prévus par le Core, un identifiant interne
+numérique facultatif et une corrélation hexadécimale de 32 caractères facultative
+(générée sinon). L'acteur est le compte WordPress courant, ou `null` pour un
+traitement sans compte. La date est en UTC ; le contexte est toujours vide.
+Ne pas utiliser les identifiants ou la corrélation pour transmettre des secrets
+ou des données personnelles. Ajouter de nouveaux types exige une modification
+explicite du catalogue et un examen de confidentialité.
+
+Le Core enregistre actuellement les **tentatives** validées de modification des
+paramètres et d'activation ou de désactivation des modules, avant leur écriture.
+Une tentative ne prouve donc pas que l'opération a réussi. Une erreur d'audit
+empêche la modification ; aucune valeur, clé de paramètre ou donnée de module
+n'est copiée. Les services construits hors du conteneur doivent recevoir
+explicitement le journal pour bénéficier de cette intégration. Les futures
+opérations sensibles devront intégrer leur propre audit, et les opérations
+financières devront écrire l'audit dans la même transaction que le résultat.
+
+`AuditRepository::latest($limit, $offset)` et
+`AuditRepository::purgeOlderThan($days)` vérifient `asm_manage_settings` côté
+serveur. La consultation est paginée (100 entrées maximum). La conservation
+est définie par l'administrateur : aucune purge automatique n'est effectuée ;
+la méthode de purge explicite accepte une durée de 1 à 36500 jours. Définir une
+durée adaptée aux obligations applicables et organiser son exécution contrôlée.
+La désactivation et la désinstallation préservent les traces. Le paramètre
+`security.audit_enabled` n'interrompt pas ce journal de sécurité.
+
 ### Événements internes
 
 Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le

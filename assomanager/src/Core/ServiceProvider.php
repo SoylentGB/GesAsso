@@ -7,8 +7,11 @@
 
 namespace AssoManager\Core;
 
+use AssoManager\Audit\AuditLogger;
+use AssoManager\Audit\AuditRepository;
 use AssoManager\Core\Contracts\ContainerInterface;
 use AssoManager\Database\MigrationManager;
+use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
 use AssoManager\Events\DatabaseEventConsumptionStore;
@@ -30,7 +33,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010002_CreateEventConsumptions';
+	public const SCHEMA_VERSION = '202701010003_CreateAuditLogs';
 
 	/**
 	 * Register Core service factories.
@@ -39,6 +42,20 @@ final class ServiceProvider {
 	 * @return void
 	 */
 	public function register( Container $container ): void {
+		$container->set(
+			AuditLogger::class,
+			static function (): AuditLogger {
+				global $wpdb;
+				return new AuditLogger( $wpdb );
+			}
+		);
+		$container->set(
+			AuditRepository::class,
+			static function (): AuditRepository {
+				global $wpdb;
+				return new AuditRepository( $wpdb );
+			}
+		);
 		$container->set( EventRegistry::class, static fn() => new EventRegistry() );
 		$container->set(
 			EventConsumptionStoreInterface::class,
@@ -60,8 +77,12 @@ final class ServiceProvider {
 		);
 		$container->set(
 			SettingsManager::class,
-			static function (): SettingsManager {
-				return new SettingsManager( new SettingsRepository(), new SettingsValidator() );
+			static function ( ContainerInterface $container ): SettingsManager {
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid audit service configuration.' );
+				}
+				return new SettingsManager( new SettingsRepository(), new SettingsValidator(), $audit );
 			}
 		);
 		$container->set(
@@ -73,6 +94,7 @@ final class ServiceProvider {
 					array(
 						'202701010001_CreateCoreTables'        => new CreateCoreTables( $wpdb ),
 						'202701010002_CreateEventConsumptions' => new CreateEventConsumptions( $wpdb ),
+						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
 					)
 				);
 			}
@@ -98,10 +120,11 @@ final class ServiceProvider {
 				$registry = $container->get( ModuleRegistry::class );
 				$states   = $container->get( ModuleStateStoreInterface::class );
 				$events   = $container->get( EventDispatcherInterface::class );
-				if ( ! $registry instanceof ModuleRegistry || ! $states instanceof ModuleStateStoreInterface || ! $events instanceof EventDispatcherInterface ) {
+				$audit    = $container->get( AuditLogger::class );
+				if ( ! $registry instanceof ModuleRegistry || ! $states instanceof ModuleStateStoreInterface || ! $events instanceof EventDispatcherInterface || ! $audit instanceof AuditLogger ) {
 					throw new LogicException( 'Invalid module service configuration.' );
 				}
-				return new ModuleManager( $registry, $states, array(), $events );
+				return new ModuleManager( $registry, $states, array(), $events, $audit );
 			}
 		);
 	}

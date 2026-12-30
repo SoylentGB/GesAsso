@@ -110,6 +110,53 @@ final class SettingsManager {
 	}
 
 	/**
+	 * Return registered, non-secret settings for a scope.
+	 *
+	 * @param string $scope Setting scope.
+	 * @return array<string, mixed>
+	 */
+	public function getAll( string $scope ): array {
+		$this->authorize();
+		$values = array();
+		foreach ( $this->definitions[ $scope ] ?? array() as $key => $definition ) {
+			$values[ $key ] = $this->get( $scope, $key );
+		}
+		return $values;
+	}
+
+	/**
+	 * Validate all submitted values before making any changes.
+	 *
+	 * @param string               $scope Setting scope.
+	 * @param array<string, mixed> $values Setting values.
+	 * @return void
+	 */
+	public function setAll( string $scope, array $values ): void {
+		$this->authorize();
+		foreach ( $values as $key => $value ) {
+			$definition = $this->definition( $scope, $key );
+			$this->validator->validate( $definition['type'], $value, $definition['validate'] );
+		}
+		foreach ( $values as $key => $value ) {
+			$this->set( $scope, $key, $value );
+		}
+	}
+
+	/**
+	 * Describe the registered non-secret settings, including unset values.
+	 *
+	 * @param string $scope Setting scope.
+	 * @return array<string, array{type: list<string>}>
+	 */
+	public function schema( string $scope ): array {
+		$properties = array();
+		foreach ( $this->definitions[ $scope ] ?? array() as $key => $definition ) {
+			$properties[ $key ] = array( 'type' => array( $definition['type'], 'null' ) );
+		}
+		return $properties;
+	}
+
+	/**
 	 * Read a secret explicitly, never through ordinary settings storage.
 	 *
 	 * @param string $scope Global or module ID.

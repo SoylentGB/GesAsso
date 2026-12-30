@@ -13,5 +13,8 @@
 		<testsuite name="Security">
 			<directory>tests/Security</directory>
 		</testsuite>
+		<testsuite name="REST">
+			<directory>tests/Rest</directory>
+		</testsuite>
 	</testsuites>
 </phpunit>

@@ -14,6 +14,7 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateMembershipTables;
 use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Events\DatabaseEventConsumptionStore;
@@ -24,6 +25,8 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
+use AssoManager\Finance\FinanceRepository;
+use AssoManager\Finance\FinanceService;
 use AssoManager\Members\Access;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\PortalService;
@@ -53,7 +56,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010005_CreateMembershipTables';
+	public const SCHEMA_VERSION = '202701010006_CreateFinanceTables';
 
 	/**
 	 * Register Core service factories.
@@ -215,7 +218,19 @@ final class ServiceProvider {
 						'association.address' => $settings->get( 'global', 'association.address' ),
 					);
 				};
-				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
+				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new FinanceRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
+			}
+		);
+		$container->set(
+			FinanceService::class,
+			static function ( ContainerInterface $container ): FinanceService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit         = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid finance service configuration.' );
+				}
+				return new FinanceService( new FinanceRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
 			}
 		);
 		$container->set(
@@ -241,6 +256,7 @@ final class ServiceProvider {
 						'202701010003_CreateAuditLogs'         => new CreateAuditLogs( $wpdb ),
 						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
 						'202701010005_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
+						'202701010006_CreateFinanceTables'     => new CreateFinanceTables( $wpdb ),
 					)
 				);
 			}

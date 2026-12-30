@@ -14,6 +14,7 @@ use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Files\FileAccessService;
+use AssoManager\Finance\FinanceService;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\MembershipService;
 use AssoManager\Members\PortalService;
@@ -25,6 +26,7 @@ use AssoManager\Modules\ModuleManager;
 use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
+use AssoManager\Rest\FinanceController;
 use AssoManager\Rest\MembersController;
 use AssoManager\Rest\PaymentsController;
 use AssoManager\Rest\PortalController;
@@ -131,6 +133,11 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid membership type service configuration.' );
 		}
 		add_action( 'rest_api_init', array( new MembershipTypeController( $types ), 'register' ) );
+		$finance = $container->get( FinanceService::class );
+		if ( ! $finance instanceof FinanceService ) {
+			throw new LogicException( 'Invalid finance service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new FinanceController( $finance ), 'register' ) );
 		if ( is_admin() ) {
 			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
 		}

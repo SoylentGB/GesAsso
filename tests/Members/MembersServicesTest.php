@@ -10,7 +10,10 @@ namespace AssoManager\Tests\Members;
 use AssoManager\Audit\AuditLogger;
 use AssoManager\Audit\AuditTestState;
 use AssoManager\Database\Migrations\CreateAuditLogs;
+use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateMembershipTables;
+use AssoManager\Finance\FinanceRepository;
+use AssoManager\Finance\FinanceService;
 use AssoManager\Members\Access;
 use AssoManager\Members\MembersException;
 use AssoManager\Members\MembershipRepository;
@@ -29,12 +32,13 @@ use function AssoManager\Tests\database;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Integration tests inspect isolated tables.
 
 final class MembersServicesTest extends TestCase {
-	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs' );
+	private const TABLES = array( 'asm_people', 'asm_membership_types', 'asm_memberships', 'asm_dues', 'asm_payments', 'asm_operations', 'asm_account_links', 'asm_audit_logs', 'asm_financial_accounts', 'asm_transactions' );
 
 	private wpdb $db;
 	private PersonService $people;
 	private MembershipService $memberships;
 	private PaymentService $payments;
+	private FinanceService $finance;
 	/** @var array<string, bool> */
 	private array $granted;
 
@@ -43,6 +47,7 @@ final class MembersServicesTest extends TestCase {
 		$this->granted = array_fill_keys( array( 'asm_view_members', 'asm_create_members', 'asm_edit_members', 'asm_manage_memberships', 'asm_manage_payments' ), true );
 		AuditTestState::$actor = 42;
 		( new CreateMembershipTables( $this->db ) )->up();
+		( new CreateFinanceTables( $this->db ) )->up();
 		( new CreateAuditLogs( $this->db ) )->up();
 		$granted = &$this->granted;
 		$auth    = new class( $granted ) implements AuthorizationServiceInterface {
@@ -59,7 +64,8 @@ final class MembersServicesTest extends TestCase {
 		$people      = new PersonRepository( $this->db );
 		$this->people      = new PersonService( $people, $transaction, $access, $audit );
 		$this->memberships = new MembershipService( $people, new MembershipRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15' );
-		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), new MembershipRepository( $this->db ), $people, $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso', 'association.address' => '1 rue X' ), static fn(): string => '2027-06-15' );
+		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), new MembershipRepository( $this->db ), $people, new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso', 'association.address' => '1 rue X' ), static fn(): string => '2027-06-15' );
+		$this->finance     = new FinanceService( new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15' );
 	}
 
 	protected function tearDown(): void {
@@ -92,6 +98,13 @@ final class MembersServicesTest extends TestCase {
 	public function test_migration_is_repeatable(): void {
 		( new CreateMembershipTables( $this->db ) )->up();
 		self::assertSame( 0, $this->rows( 'asm_people' ) );
+	}
+
+	public function test_finance_migration_seeds_only_one_default_euro_account(): void {
+		( new CreateFinanceTables( $this->db ) )->up();
+		( new CreateFinanceTables( $this->db ) )->up();
+		self::assertSame( 1, $this->rows( 'asm_financial_accounts' ) );
+		self::assertSame( 'EUR', $this->db->get_var( $this->db->prepare( 'SELECT currency FROM %i WHERE is_default = 1', $this->db->prefix . 'asm_financial_accounts' ) ) );
 	}
 
 	public function test_public_request_creates_a_frozen_request_without_account(): void {
@@ -230,6 +243,8 @@ final class MembersServicesTest extends TestCase {
 		$this->expectError( 'asm_overpayment', 409, fn() => $this->pay( $due, 1501, 'payment-key-2' ) );
 		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
 		$this->pay( $due, 1500, 'payment-key-3' );
+		self::assertSame( 2, $this->rows( 'asm_transactions' ) );
+		self::assertSame( '2000', $this->db->get_var( $this->db->prepare( 'SELECT balance_cents FROM (SELECT a.id, a.is_default, a.opening_balance_cents + COALESCE(SUM(CAST(CASE WHEN t.direction = %s THEN t.amount_cents ELSE -t.amount_cents END AS SIGNED)), 0) AS balance_cents FROM %i a LEFT JOIN %i t ON t.account_id = a.id GROUP BY a.id) AS balances WHERE is_default = 1', 'recette', $this->db->prefix . 'asm_financial_accounts', $this->db->prefix . 'asm_transactions' ) ) );
 		$summary = $this->payments->due( $due );
 		self::assertSame( array( 0, 'payee', 2000 ), array( $summary['balance_cents'], $summary['status'], $summary['paid_cents'] ) );
 		self::assertSame( 'active', $this->memberships->get( $membership )['status'] );
@@ -240,12 +255,92 @@ final class MembersServicesTest extends TestCase {
 		[ $membership, $due ] = $this->accepted();
 		$payment = $this->pay( $due, 2000, 'payment-key-1' )['id'];
 		self::assertSame( 'rembourse', $this->payments->refund( $payment, 'refund-key-1' )['status'] );
+		self::assertSame( 'depense', $this->db->get_var( $this->db->prepare( 'SELECT direction FROM %i WHERE source_id = %d AND source_event = %s', $this->db->prefix . 'asm_transactions', $payment, 'remboursement' ) ) );
 		self::assertSame( $this->payments->refund( $payment, 'refund-key-1' ), $this->payments->refund( $payment, 'refund-key-1' ) );
 		$this->expectError( 'asm_status_conflict', 409, fn() => $this->payments->refund( $payment, 'refund-key-2' ) );
 		$summary = $this->payments->due( $due );
 		self::assertSame( array( 2000, 'remboursee', 1 ), array( $summary['balance_cents'], $summary['status'], count( $summary['payments'] ) ) );
 		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
 		$this->expectError( 'asm_not_found', 404, fn() => $this->payments->receipt( $payment ) );
+	}
+
+	public function test_finance_accounts_and_manual_movements_keep_balances_derived(): void {
+		$account = $this->finance->createAccount(
+			array(
+				'label'                 => 'Compte bancaire',
+				'type'                  => 'banque',
+				'currency'              => 'EUR',
+				'opening_balance_cents' => 10000,
+				'is_default'            => true,
+			)
+		);
+		$this->finance->record(
+			array(
+				'account_id'       => $account['id'],
+				'direction'        => 'recette',
+				'amount_cents'     => 2000,
+				'transaction_date' => '2027-06-10',
+				'description'      => 'Don',
+				'category'         => 'Dons',
+			)
+		);
+		$this->finance->record(
+			array(
+				'account_id'       => $account['id'],
+				'direction'        => 'depense',
+				'amount_cents'     => 500,
+				'transaction_date' => '2027-06-11',
+				'description'      => 'Fournitures',
+			)
+		);
+		$accounts = $this->finance->accounts();
+		$account  = array_values( array_filter( $accounts, static fn( array $candidate ): bool => $candidate['id'] === $account['id'] ) )[0];
+		self::assertSame( 11500, $account['balance_cents'] );
+		self::assertSame( 2, $this->finance->transactions( 1, 10 )['total'] );
+	}
+
+	public function test_finance_rejects_malformed_dates_and_unknown_fields(): void {
+		$this->expectError(
+			'asm_invalid_request',
+			400,
+			fn() => $this->finance->record(
+				array(
+					'account_id'       => 1,
+					'direction'        => 'recette',
+					'amount_cents'     => 100,
+					'transaction_date' => '2027-02-30',
+					'description'      => 'Don',
+				)
+			)
+		);
+		$this->expectError(
+			'asm_invalid_request',
+			400,
+			fn() => $this->finance->record(
+				array(
+					'account_id'       => 1,
+					'direction'        => 'recette',
+					'amount_cents'     => 100,
+					'transaction_date' => '2027-06-10',
+					'description'      => 'Don',
+					'payment_id'       => 2,
+				)
+			)
+		);
+	}
+
+	public function test_default_account_stays_active_and_nondefault_accounts_can_be_disabled(): void {
+		$this->expectError( 'asm_default_account_active', 409, fn() => $this->finance->setAccountActive( 1, false ) );
+		$account = $this->finance->createAccount( array( 'label' => 'Caisse', 'type' => 'caisse', 'currency' => 'EUR', 'opening_balance_cents' => 0 ) );
+		$this->finance->setAccountActive( $account['id'], false );
+		$accounts = $this->finance->accounts();
+		$account  = array_values( array_filter( $accounts, static fn( array $candidate ): bool => $candidate['id'] === $account['id'] ) )[0];
+		self::assertFalse( $account['active'] );
+		$this->expectError(
+			'asm_invalid_request',
+			400,
+			fn() => $this->finance->createAccount( array( 'label' => 'Dollar', 'type' => 'banque', 'currency' => 'USD', 'opening_balance_cents' => 0, 'is_default' => true ) )
+		);
 	}
 
 	public function test_settling_a_past_period_does_not_reactivate_it(): void {

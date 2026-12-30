@@ -8,6 +8,7 @@
 namespace AssoManager\Members;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Finance\FinanceRepository;
 
 final class PaymentService {
 	private const MAX_AMOUNT_CENTS = 100000000;
@@ -35,6 +36,7 @@ final class PaymentService {
 		private PaymentRepository $payments,
 		private MembershipRepository $memberships,
 		private PersonRepository $people,
+		private FinanceRepository $finance,
 		private Transaction $transaction,
 		private Access $access,
 		private AuditLogger $audit,
@@ -116,10 +118,12 @@ final class PaymentService {
 					throw MembersException::conflict( 'asm_overpayment' );
 				}
 				$id = $this->payments->insert( array( 'due_id' => $due_id ) + $data );
+				$movement_id = $this->finance->recordMembershipPayment( $id, $data['amount_cents'], $data['payment_date'], $data['reference'] );
 				if ( $data['amount_cents'] === $summary['balance_cents'] && MembershipStatus::AWAITING_PAYMENT === $membership['status'] ) {
 					$this->memberships->updateMembership( (int) $membership['id'], array( 'status' => MembershipStatus::afterSettlement( (string) $membership['start_date'], (string) $membership['end_date'], ( $this->today )() ) ) );
 				}
 				$this->audit->record( 'payment.record', $id );
+				$this->audit->record( 'finance.transaction.create', $movement_id );
 				$this->memberships->recordOperation( $key, 'payment', $fingerprint, $id );
 				return $this->presentPayment( (array) $this->payments->payment( $id ) );
 			}
@@ -165,12 +169,14 @@ final class PaymentService {
 				if ( 'confirme' !== $payment['status'] ) {
 					throw MembersException::conflict( 'asm_status_conflict' );
 				}
-				$this->payments->markRefunded( $payment_id );
 				$today = ( $this->today )();
+				$this->payments->markRefunded( $payment_id );
+				$movement_id = $this->finance->recordMembershipRefund( $payment_id, (int) $payment['amount_cents'], $today, $payment['reference'] );
 				if ( in_array( $membership['status'], array( MembershipStatus::VALIDATED, MembershipStatus::ACTIVE ), true ) && $today <= $membership['end_date'] ) {
 					$this->memberships->updateMembership( (int) $membership['id'], array( 'status' => MembershipStatus::AWAITING_PAYMENT ) );
 				}
 				$this->audit->record( 'payment.refund', $payment_id );
+				$this->audit->record( 'finance.transaction.create', $movement_id );
 				$this->memberships->recordOperation( $operation_key, 'refund', $fingerprint, $payment_id );
 				return $this->presentPayment( (array) $this->payments->payment( $payment_id ) );
 			}

@@ -13,6 +13,8 @@ use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Modules\ModuleManager;
+use AssoManager\Security\AuthorizationService;
+use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Settings\SettingsCapabilities;
 use LogicException;
 use RuntimeException;
@@ -67,6 +69,11 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid event registry configuration.' );
 		}
 		do_action( 'assomanager_register_events', $registry );
+		$authorization = $container->get( AuthorizationServiceInterface::class );
+		if ( ! $authorization instanceof AuthorizationService ) {
+			throw new LogicException( 'Invalid authorization service configuration.' );
+		}
+		do_action( 'assomanager_register_policies', $authorization );
 		$manager = $container->get( ModuleManager::class );
 		if ( ! $manager instanceof ModuleManager ) {
 			throw new LogicException( 'Invalid module manager configuration.' );

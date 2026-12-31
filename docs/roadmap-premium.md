@@ -1,12 +1,19 @@
 # AssoManager Premium — Spécification de développement et roadmap par sprint
 
-**Statut : spécification proposée, à valider avant implémentation (version de travail 1.0).** Aucun module Premium n'est implémenté avant la validation de sa spécification détaillée. Ce document complète la [phase 9 — Premium](specification-phase-9-premium.md) et le [plan de développement](plan-de-developpement.md). Les estimations ne constituent pas un engagement contractuel.
+**Statut : roadmap validée le 2026-12-31 (version 1.0).** Aucun module Premium n'est implémenté avant la validation de sa spécification détaillée. Ce document complète la [phase 9 — Premium](specification-phase-9-premium.md) et le [plan de développement](plan-de-developpement.md). Les estimations ne constituent pas un engagement contractuel.
 
 ## 1. Contexte et périmètre
 
 - Plugin : `assomanager-premium` ; dépendance : AssoManager Core ; une association par WordPress.
 - Offre : abonnement annuel. Les données restent conservées et exportables après expiration.
 - Domaines : adhérents avancés ; paiements et automatisations ; finances et comptabilité ; collaboration ; gouvernance ; bénévolat et ressources.
+
+## Décisions de cadrage validées
+
+- Licence : vérification quotidienne ; tolérance hors ligne de 14 jours au plus depuis la dernière réponse valide, jamais au-delà de l'expiration ; aucun délai de grâce ; préavis à 30 puis 7 jours. Le serveur dédié est exploité par l'éditeur et signe des JWS RS256, vérifiés avec les clés publiques embarquées dans le plugin.
+- Premier lot d'automatisations : courriels modèles de bienvenue, confirmation de paiement, relance de cotisation et rappel d'événement. Convocations, pièces jointes et scénarios personnalisés sont différés.
+- Source et livraison : dépôt privé dédié `assomanager-premium` ; archive ZIP et mises à jour HTTPS via le portail client officiel, après vérification de licence ; pas de publication sur WordPress.org.
+- Paiement : HelloAsso est le premier prestataire. Ses webhooks documentent une signature HMAC-SHA-256 `x-ha-signature` ; vérifier cette signature, dédupliquer les notifications et confirmer le paiement par l'API avant imputation. L'accès aux identifiants API et à la clé de signature est requis avant activation. Les paiements fractionnés feront l'objet d'une spécification distincte avant leur sprint.
 
 ## 2. Architecture et conventions
 
@@ -81,8 +88,8 @@ Durée indicative de chaque sprint : 2 semaines.
 - Figer les contrats Core (personnes, adhésions, paiements, finances, écritures).
 - Faire valider les règles de comptabilité associative par un professionnel compétent.
 - Le vote électronique requiert une conception et un audit juridique/sécurité distincts.
-- Vérifier les API et obligations des prestataires de paiement avant intégration.
-- Définir la politique de licence hors ligne et après expiration.
+- Vérifier l'accès aux identifiants API et à la clé de signature HelloAsso pour chaque association avant activation.
+- Appliquer la politique de licence hors ligne et après expiration définie dans la spécification de phase 9.
 
 ## 9. Schéma SQL intégral
 

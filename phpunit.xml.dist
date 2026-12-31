@@ -4,6 +4,9 @@
 		<testsuite name="Events">
 			<directory>tests/Events</directory>
 		</testsuite>
+		<testsuite name="Modules">
+			<directory>tests/Modules</directory>
+		</testsuite>
 		<testsuite name="Database integration">
 			<directory>tests/Database</directory>
 		</testsuite>

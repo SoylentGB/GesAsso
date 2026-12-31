@@ -1,0 +1,14 @@
+{
+	"id": "demo",
+	"name": "Demo",
+	"description": "Module de démonstration des services, permissions, routes et événements.",
+	"version": "0.1.0",
+	"required_core": "0.1.0",
+	"dependencies": [],
+	"edition": "free",
+	"default_enabled": false,
+	"capabilities": [
+		"asm_manage_settings"
+	],
+	"class": "AssoManager\\Modules\\Demo\\DemoModule"
+}

@@ -275,7 +275,7 @@ serveur. Les données métier structurées restent dans leurs propres tables.
 
 ### Permissions et politiques
 
-`PermissionManager` connaît les neuf capacités `asm_*` du Core décrites dans
+`PermissionManager` connaît les capacités `asm_*` du Core décrites dans
 la [spécification](docs/specification-technique-core.md#10-permissions-et-autorisations).
 `set($userId, $capacite, true)` les attribue individuellement et
 `set($userId, $capacite, false)` les refuse explicitement, même si un rôle les
@@ -304,7 +304,8 @@ confirmée doit retourner `null`. Les politiques sont propres à chaque action :
 autoriser la consultation personnelle ne permet ni modification arbitraire,
 ni export. Les futurs services, routes REST, exports et téléchargements doivent
 tous appeler ces contrôles ; les listes doivent aussi filtrer chaque ressource
-selon son périmètre. Aucun module métier ou liaison de compte n'est créé ici.
+selon son périmètre. Les modules ASM-08 et ASM-10 appliquent ces règles aux
+événements, inscriptions et documents privés.
 
 ### Journal d'audit
 
@@ -392,6 +393,36 @@ avec leur identifiant, libellé, montant et durée. Les deux listes acceptent
 `X-WP-Total` et `X-WP-TotalPages`. La création répond 201 ; les champs inconnus
 ou invalides sont refusés.
 
+### Événements et documents
+
+`GET /events` et `GET /events/{id}` sont publics uniquement pour les événements
+publiés et visibles publiquement ; les utilisateurs liés et explicitement
+autorisés peuvent aussi consulter leurs événements privés. Les inscriptions
+actives conservent l'accès à leur événement annulé. Les gestionnaires peuvent
+associer des documents qu'ils sont autorisés à consulter ; cette association ne
+donne aucun droit de téléchargement.
+La gestion (`POST /events`, `PATCH /events/{id}`, `POST
+/events/{id}/cancel` et `GET /events/{id}/registrations`) exige
+`asm_manage_events`. Le corps événement comprend les dates ISO 8601 avec
+fuseau, le fuseau IANA d'affichage, type, organisateur, lieu, capacité
+facultative, tarif indicatif, visibilité, état et identifiants WordPress
+explicitement autorisés. Une inscription (`POST /events/{id}/registrations`)
+ou son annulation (`DELETE` sur la même route) est personnelle et exige une
+liaison confirmée à une personne ; elle n'accepte aucun identifiant de personne.
+La capacité est garantie sous verrou transactionnel et l'inscription d'une
+même personne est idempotente.
+
+`GET /documents` et `GET /documents/{id}` ne retournent que les métadonnées
+accessibles à l'utilisateur authentifié. La gestion des documents et
+téléversements (`POST /documents`, multipart avec champ `file`) exige
+`asm_manage_documents`; le dépôt utilise le stockage privé configuré, PDF/JPEG/PNG
+jusqu'à 10 Mio et n'expose jamais son chemin. `DELETE /documents/{id}` rend le
+document indisponible sans supprimer le fichier ni ses métadonnées.
+`GET /files/document/{id}` sert un document seulement après contrôle de la
+capacité ou des destinataires explicites/propriétaire lié ; un accès refusé
+répond comme une ressource absente. La récurrence, billetterie, paiements,
+présences, versions, commentaires, validation et archivage ne sont pas inclus.
+
 ### Événements internes
 
 Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le
@@ -448,12 +479,15 @@ exécution et exige donc une politique de maintenance explicite.
 Le menu **AssoManager** (`assomanager/src/Admin/AdminMenu.php`, capacité
 `asm_manage_settings`) regroupe : Tableau de bord, Assistant d'installation,
 Association, Types d'adhésion, Modules, Utilisateurs et permissions, Paramètres, Outils
-et État du système. Chaque page monte l'application React de
+et État du système. Les écrans Événements et Documents sont des menus séparés,
+protégés respectivement par `asm_manage_events` et `asm_manage_documents`.
+Chaque page monte l'application React de
 `assomanager/assets/src/` avec les composants `@wordpress/components`, `apiFetch`
 (cookie et nonce REST) et les routes `assomanager/v1`. Le bundle
 (`assomanager/assets/build/`, non versionné) doit être construit par `npm run build`
 avant de tester ou de distribuer le plugin ; sans lui, les pages affichent seulement
-leur titre.
+leur titre. Les inscriptions personnelles sont disponibles par l'API authentifiée ;
+les écrans d'administration gèrent les événements et les documents.
 
 Le menu Utilisateurs et permissions et l'étape « Responsables » de l'assistant sont
 en lecture seule (droits du compte courant) : aucune API d'attribution des droits n'existe

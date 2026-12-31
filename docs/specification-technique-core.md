@@ -178,7 +178,7 @@ interface AuthorizationServiceInterface {
 }
 ```
 
-- Capacités : `asm_manage_settings`, `asm_view_members`, `asm_create_members`, `asm_edit_members`, `asm_manage_memberships`, `asm_manage_payments`, `asm_view_finances`, `asm_manage_accounting`, `asm_manage_documents`
+- Capacités : `asm_manage_settings`, `asm_view_members`, `asm_create_members`, `asm_edit_members`, `asm_manage_memberships`, `asm_manage_payments`, `asm_view_finances`, `asm_manage_accounting`, `asm_manage_events`, `asm_manage_documents`
 - Contrôles dans UI, services, REST, exports et téléchargements
 - Fonctions associatives distinctes des rôles WordPress
 

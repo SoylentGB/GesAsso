@@ -31,6 +31,8 @@ final class AdminMenu {
 			'assomanager-settings'    => __( 'Paramètres', 'assomanager' ),
 			'assomanager-tools'       => __( 'Outils', 'assomanager' ),
 			'assomanager-status'      => __( 'État du système', 'assomanager' ),
+			'assomanager-events'      => __( 'Événements', 'assomanager' ),
+			'assomanager-documents'   => __( 'Documents', 'assomanager' ),
 		);
 	}
 
@@ -43,11 +45,16 @@ final class AdminMenu {
 	public function addMenu(): void {
 		$hooks = array();
 		foreach ( self::pages() as $slug => $title ) {
+			if ( in_array( $slug, array( 'assomanager-events', 'assomanager-documents' ), true ) ) {
+				continue;
+			}
 			if ( self::PARENT === $slug ) {
 				$hooks[] = add_menu_page( 'AssoManager', 'AssoManager', self::CAPABILITY, $slug, array( $this, 'render' ), 'dashicons-groups', 58 );
 			}
 			$hooks[] = add_submenu_page( self::PARENT, $title, $title, self::CAPABILITY, $slug, array( $this, 'render' ) );
 		}
+		$hooks[] = add_menu_page( self::pages()['assomanager-events'], self::pages()['assomanager-events'], 'asm_manage_events', 'assomanager-events', array( $this, 'render' ), 'dashicons-calendar-alt', 59 );
+		$hooks[] = add_menu_page( self::pages()['assomanager-documents'], self::pages()['assomanager-documents'], 'asm_manage_documents', 'assomanager-documents', array( $this, 'render' ), 'dashicons-media-document', 60 );
 		foreach ( array_filter( $hooks ) as $hook ) {
 			add_action( 'load-' . $hook, array( $this, 'prepare' ) );
 		}
@@ -77,10 +84,15 @@ final class AdminMenu {
 
 	/** Render the mount point, with a native fallback when the bundle is missing. */
 	public function render(): void {
-		if ( ! current_user_can( self::CAPABILITY ) ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : self::PARENT; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection.
+		$capability = match ( $page ) {
+			'assomanager-events' => 'asm_manage_events',
+			'assomanager-documents' => 'asm_manage_documents',
+			default => self::CAPABILITY,
+		};
+		if ( ! current_user_can( $capability ) ) {
 			wp_die( esc_html__( 'Vous n’avez pas l’autorisation d’accéder à cette page.', 'assomanager' ), '', array( 'response' => 403 ) );
 		}
-		$page  = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : self::PARENT; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection.
 		$pages = self::pages();
 		if ( ! isset( $pages[ $page ] ) ) {
 			$page = self::PARENT;

@@ -1,12 +1,12 @@
 # PREM-S1 — Spécification détaillée de l’architecture du plugin Premium
 
-**Statut : proposition détaillée à valider — non validée ; aucune implémentation autorisée sur la seule base de ce document.**
+**Statut : spécification validée le 2026-12-31.** Cette validation autorise l’implémentation du seul sprint PREM-S1 conformément au périmètre ci-dessous. Elle ne valide aucune fonctionnalité métier ni le système de licence.
 
-| Paramètre | Valeur proposée |
+| Paramètre | Valeur confirmée |
 |---|---|
 | Identifiant | PREM-S1 |
 | Périmètre | Architecture initiale du plugin AssoManager Premium |
-| Dépôt cible | Dépôt GitHub privé `SoylentGB/assomanager-premium` (nom proposé, existence et accès à confirmer) |
+| Dépôt cible | Dépôt GitHub privé `SoylentGB/assomanager-premium` (création confirmée par le demandeur) |
 | Dépendance | Plugin AssoManager Core, sans modification de celui-ci |
 | Références | [Roadmap Premium](roadmap-premium.md), [spécification de phase 9](specification-phase-9-premium.md), ADR [0013](adr/0013-premium-independant.md), [0016](adr/0016-core-autonome.md) |
 
@@ -14,7 +14,7 @@
 
 Définir le socle technique minimal du plugin séparé `assomanager-premium` : autoloading Composer PSR-4, entrée WordPress, vérification du Core, conteneur léger, registre de modules et intégration continue. PREM-S1 ne fournit aucun module métier ni système de licence.
 
-La spécification ne sera considérée comme validée qu’après accord explicite sur les décisions du §10. Sa validation autorisera l’implémentation de ce sprint seulement ; les fonctionnalités métier et les licences restent soumises à leurs spécifications dédiées.
+Les décisions du §10 ont été confirmées explicitement le 2026-12-31. La validation autorise l’implémentation de ce sprint seulement ; les fonctionnalités métier et les licences restent soumises à leurs spécifications dédiées. L’accès effectif de l’équipe au dépôt privé est un prérequis opérationnel avant publication de code.
 
 ## 2. Périmètre et exclusions
 
@@ -37,9 +37,9 @@ La spécification ne sera considérée comme validée qu’après accord explici
 ## 3. Dépendance et compatibilité Core
 
 - Le Core demeure autonome et ne dépend jamais du plugin Premium.
-- Le plugin Premium déclare PHP 8.3 ou ultérieur et WordPress 7.0 ou ultérieur, conformément au socle actuellement déclaré par le Core. Les versions supportées en production sont à confirmer contre la matrice produit commune avant validation.
+- Le plugin Premium cible WordPress 7.0.x et 7.1.x et PHP 8.3.x, 8.4.x et 8.5.x, conformément à la matrice commune validée. Les métadonnées déclarent `Requires at least: 7.0` et `Requires PHP: 8.3`. Les bases cibles de la matrice produit sont MySQL 8.4.x ou MariaDB 10.11.x ; PREM-S1 ne crée toutefois aucune table.
 - Le Core est considéré présent et compatible uniquement si son point d’intégration public `assomanager_core_api()` existe, retourne une API non nulle et expose une version prise en charge.
-- La version de Core minimale proposée pour PREM-S1 est `0.1.0`, correspondant à la première version publique de `CoreApi`. La politique de versions et les bornes supérieure/inclusive devront suivre une convention commune documentée, pas une comparaison de chaînes improvisée.
+- La compatibilité retenue pour PREM-S1 est limitée à l’API Core `0.1.x` (à partir de `0.1.0` et avant `0.2.0`). Toute nouvelle version mineure ou majeure du Core devra faire l’objet d’une vérification explicite de compatibilité avant d’être acceptée. Comparer les versions avec une fonction de versionnement, pas comme de simples chaînes.
 - Aucun accès aux classes internes du Core, à ses fichiers `vendor/` ou à ses tables internes n’est autorisé. Les échanges futurs passeront par ses contrats publics versionnés.
 - Si le Core est absent, inactif, pas encore initialisé ou incompatible, Premium n’exécute aucun module. Un diagnostic destiné aux administrateurs explique le prérequis sans produire d’erreur fatale ; les pages et fonctions Core restent intactes.
 - Premium ne désactive pas automatiquement le Core, ne change pas ses capacités et ne bloque pas son démarrage.
@@ -130,14 +130,14 @@ Le workflow du dépôt Premium doit, au minimum :
 - tester les versions PHP supportées définies par la matrice de compatibilité commune ;
 - utiliser des permissions minimales, ne pas exposer de secrets et ne pas publier d’artefacts commerciaux.
 
-La CI du Core sert de référence pour les versions PHP (actuellement 8.3, 8.4 et 8.5) et les contrôles Composer/PHP, mais la matrice finale doit être confirmée pour le dépôt Premium. Le workflow ne doit pas télécharger ni exécuter de source Premium depuis le dépôt Core.
+La CI cible WordPress 7.0.x et 7.1.x, PHP 8.3.x, 8.4.x et 8.5.x, ainsi que MySQL 8.4.x ou MariaDB 10.11.x pour les tests d’intégration qui nécessiteraient une base. La matrice s’aligne sur le cahier des charges commun. Le workflow ne doit pas télécharger ni exécuter de source Premium depuis le dépôt Core.
 
-## 10. Décisions à valider avant implémentation
+## 10. Décisions validées le 2026-12-31
 
-- Confirmer que le dépôt cible est bien le dépôt privé `SoylentGB/assomanager-premium`, son nom et l’organisation/propriétaire, puis confirmer que l’équipe d’implémentation a accès à ce dépôt.
-- Confirmer les versions PHP et WordPress minimales et la matrice CI de production.
-- Confirmer la règle de compatibilité Core proposée (`0.1.0` minimum) et la convention de version de l’API publique.
-- Confirmer l’absence de persistance et de routine de désinstallation dans PREM-S1.
-- Confirmer que les plugins Premium seront bloqués en multisite pour cette première version.
+- Dépôt cible : `SoylentGB/assomanager-premium`, privé ; sa création a été confirmée par le demandeur. L’accès du runner et de chaque contributeur autorisé doit être vérifié avant les opérations dans ce dépôt.
+- Matrice : WordPress 7.0.x et 7.1.x ; PHP 8.3.x, 8.4.x et 8.5.x ; MySQL 8.4.x ou MariaDB 10.11.x.
+- Compatibilité Core : API `0.1.x`, à partir de `0.1.0` et avant `0.2.0`. L’acceptation d’une nouvelle version mineure ou majeure nécessite une vérification explicite.
+- Aucune persistance Premium, migration, option, capacité, rôle ou routine de suppression n’est introduite par PREM-S1. Activation et désactivation ne suppriment ni ne modifient de données.
+- WordPress multisite et activation réseau ne sont pas pris en charge dans cette première version.
 
-**État de validation :** en attente de revue et d’accord explicite sur les décisions ci-dessus. Après approbation, remplacer l’en-tête par une date/version de validation et mettre à jour le statut de PREM-S1 dans la roadmap ; jusque-là, ce document reste une proposition et ne vaut pas autorisation d’implémenter.
+**État :** spécification PREM-S1 validée. Le contrôle d’accès au dépôt privé reste un prérequis opérationnel et n’est pas attesté par cette validation.

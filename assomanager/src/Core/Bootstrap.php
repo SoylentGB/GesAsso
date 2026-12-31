@@ -10,9 +10,13 @@ namespace AssoManager\Core;
 use AssoManager\Admin\AdminMenu;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
+use AssoManager\Documents\DatabaseDocumentRepository;
+use AssoManager\Documents\DocumentDownloadPolicy;
+use AssoManager\Documents\DocumentService;
 use AssoManager\Events\Event;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Events\EventService;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Finance\FinanceService;
 use AssoManager\Members\AccountLinkService;
@@ -27,12 +31,15 @@ use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
 use AssoManager\Rest\FinanceController;
+use AssoManager\Rest\EventsController;
+use AssoManager\Rest\DocumentsController;
 use AssoManager\Rest\MembersController;
 use AssoManager\Rest\PaymentsController;
 use AssoManager\Rest\PortalController;
 use AssoManager\Rest\MembershipTypeController;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
+use AssoManager\Security\PermissionManager;
 use AssoManager\Settings\SettingsCapabilities;
 use AssoManager\Settings\SettingsManager;
 use LogicException;
@@ -92,11 +99,18 @@ final class Bootstrap {
 		if ( ! $authorization instanceof AuthorizationService ) {
 			throw new LogicException( 'Invalid authorization service configuration.' );
 		}
+		$permissions = $container->get( PermissionManager::class );
+		$documents   = $container->get( DatabaseDocumentRepository::class );
+		if ( ! $permissions instanceof PermissionManager || ! $documents instanceof DatabaseDocumentRepository ) {
+			throw new LogicException( 'Invalid document authorization configuration.' );
+		}
+		$authorization->registerPolicy( 'documents.download', new DocumentDownloadPolicy( $permissions ) );
 		do_action( 'assomanager_register_policies', $authorization );
 		$files = $container->get( FileAccessService::class );
 		if ( ! $files instanceof FileAccessService ) {
 			throw new LogicException( 'Invalid file access service configuration.' );
 		}
+		$files->register( 'document', 'documents.download', static fn( int $id ) => $documents->privateFile( $id ) );
 		do_action( 'assomanager_register_files', $files );
 		add_action( 'rest_api_init', array( new FileController( $files ), 'register' ) );
 		$manager = $container->get( ModuleManager::class );
@@ -138,6 +152,13 @@ final class Bootstrap {
 			throw new LogicException( 'Invalid finance service configuration.' );
 		}
 		add_action( 'rest_api_init', array( new FinanceController( $finance ), 'register' ) );
+		$event_service    = $container->get( EventService::class );
+		$document_service = $container->get( DocumentService::class );
+		if ( ! $event_service instanceof EventService || ! $document_service instanceof DocumentService ) {
+			throw new LogicException( 'Invalid events and documents service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new EventsController( $event_service ), 'register' ) );
+		add_action( 'rest_api_init', array( new DocumentsController( $document_service ), 'register' ) );
 		if ( is_admin() ) {
 			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
 		}

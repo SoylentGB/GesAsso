@@ -22,6 +22,7 @@ final class PermissionManager {
 		'asm_manage_payments',
 		'asm_view_finances',
 		'asm_manage_accounting',
+		'asm_manage_events',
 		'asm_manage_documents',
 	);
 

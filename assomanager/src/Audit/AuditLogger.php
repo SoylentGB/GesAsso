@@ -42,6 +42,13 @@ final class AuditLogger {
 		'payment.receipt'           => array( 'payment', 'receipt' ),
 		'membership_type.create_attempt' => array( 'membership_type', 'create_attempt' ),
 		'membership_type.update_attempt' => array( 'membership_type', 'update_attempt' ),
+		'event.create'              => array( 'event', 'create' ),
+		'event.update'              => array( 'event', 'update' ),
+		'event.cancel'              => array( 'event', 'cancel' ),
+		'event.register'            => array( 'event', 'register' ),
+		'event.registration_cancel' => array( 'event', 'registration_cancel' ),
+		'document.create'           => array( 'document', 'create' ),
+		'document.deactivate'       => array( 'document', 'deactivate' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

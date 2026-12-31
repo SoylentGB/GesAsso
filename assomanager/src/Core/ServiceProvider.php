@@ -14,14 +14,19 @@ use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
+use AssoManager\Database\Migrations\CreateEventsAndDocuments;
 use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateMembershipTables;
 use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Events\DatabaseEventConsumptionStore;
+use AssoManager\Events\DatabaseEventRepository;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
 use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Events\EventService;
+use AssoManager\Documents\DatabaseDocumentRepository;
+use AssoManager\Documents\DocumentService;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
@@ -56,7 +61,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010006_CreateFinanceTables';
+	public const SCHEMA_VERSION = '202701010007_CreateEventsAndDocuments';
 
 	/**
 	 * Register Core service factories.
@@ -123,6 +128,39 @@ final class ServiceProvider {
 			}
 		);
 		$container->set( EventRegistry::class, static fn() => new EventRegistry() );
+		$container->set(
+			EventService::class,
+			static function ( ContainerInterface $container ): EventService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid event service configuration.' );
+				}
+				return new EventService( new DatabaseEventRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
+		$container->set(
+			DatabaseDocumentRepository::class,
+			static function (): DatabaseDocumentRepository {
+				global $wpdb;
+				return new DatabaseDocumentRepository( $wpdb );
+			}
+		);
+		$container->set(
+			DocumentService::class,
+			static function ( ContainerInterface $container ): DocumentService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$storage = $container->get( FileStorageInterface::class );
+				$audit = $container->get( AuditLogger::class );
+				$documents = $container->get( DatabaseDocumentRepository::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $storage instanceof FileStorageInterface || ! $audit instanceof AuditLogger || ! $documents instanceof DatabaseDocumentRepository ) {
+					throw new LogicException( 'Invalid document service configuration.' );
+				}
+				return new DocumentService( $documents, $storage, new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
 		$container->set(
 			EventConsumptionStoreInterface::class,
 			static function (): DatabaseEventConsumptionStore {
@@ -257,6 +295,8 @@ final class ServiceProvider {
 						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
 						'202701010005_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
 						'202701010006_CreateFinanceTables'     => new CreateFinanceTables( $wpdb ),
+						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
+						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
 					)
 				);
 			}

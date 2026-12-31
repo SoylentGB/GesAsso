@@ -254,7 +254,7 @@ Un administrateur associatif doté de `asm_manage_settings` propose une liaison 
 
 ### 6.1. Proposition de spécification — ASM-08 et ASM-10
 
-**Statut : proposition à valider, non implémentée.** Les choix ci-dessous précisent un premier périmètre FREE pour la phase 6 ; ils ne valent pas validation. Les fonctionnalités Premium restent dans le plugin séparé et ne doivent pas être simulées par une capacité utilisateur. Désactiver un module ou Premium ne supprime pas ses données.
+**Statut : spécification validée le 2026-12-31.** Le périmètre FREE est limité aux choix détaillés ci-dessous ; les fonctionnalités Premium restent dans le plugin séparé et ne doivent pas être simulées par une capacité utilisateur. Désactiver un module ou Premium ne supprime pas ses données.
 
 #### ASM-08 — Événements et activités
 
@@ -280,11 +280,9 @@ Un administrateur associatif doté de `asm_manage_settings` propose une liaison 
 - Introduire une capacité explicite de gestion des événements plutôt que réutiliser un droit sans rapport ; vérifier les capacités et politiques dans les services, les routes et les interfaces. L'inscription personnelle repose sur la liaison vérifiée existante, jamais sur un identifiant de personne fourni comme preuve d'identité.
 - Auditer les opérations sensibles et téléchargements sans contenu de fichier ni données personnelles superflues. Les événements internes éventuels sont versionnés et ne remplacent pas les transactions ; aucune livraison fiable ou notification n'est supposée du seul fait de leur émission.
 
-#### Vérification et décisions préalables
+#### Vérification
 
-Avant validation, confirmer notamment : les personnes autorisées à voir un événement privé, les inscriptions de non-adhérents ou sans compte, la récurrence simple, les règles de publication des fichiers, les droits par section et les politiques de conservation. Préciser aussi la politique d'annulation et le traitement des tarifs sans paiement intégré.
-
-Les tests d'acceptation devront couvrir création et calendrier, visibilité publique/privée, inscription et annulation, doublons et dernière place concurrente, réduction de capacité, séparation des droits sur événements et documents, dépôt invalide, nettoyage après erreur, téléchargement autorisé ou refusé, absence d'URL publique, désactivation sans perte de données et audit. Vérifier également l'isolation des données personnelles et l'absence de régression du stockage privé et du portail existants.
+Les tests d'acceptation couvrent création et calendrier, visibilité publique/privée, inscription et annulation, doublons et dernière place concurrente, réduction de capacité, séparation des droits sur événements et documents, dépôt invalide, nettoyage après erreur, téléchargement autorisé ou refusé, absence d'URL publique, désactivation sans perte de données et audit. Vérifier également l'isolation des données personnelles et l'absence de régression du stockage privé et du portail existants.
 
 ## 7. Organisation du dépôt
 

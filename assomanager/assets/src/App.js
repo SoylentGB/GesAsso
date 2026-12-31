@@ -13,6 +13,8 @@ import {
 	GENERAL_FIELDS,
 } from './components/fields';
 import Setup from './pages/Setup';
+import EventsManager from './pages/EventsManager';
+import DocumentsManager from './pages/DocumentsManager';
 
 export const SETUP_URL = 'admin.php?page=assomanager-setup';
 
@@ -121,6 +123,8 @@ const PAGES = {
 	'assomanager-settings': Settings,
 	'assomanager-tools': Tools,
 	'assomanager-status': Status,
+	'assomanager-events': EventsManager,
+	'assomanager-documents': DocumentsManager,
 };
 
 export default function App({ page }) {

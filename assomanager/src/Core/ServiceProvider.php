@@ -137,7 +137,11 @@ final class ServiceProvider {
 				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
 					throw new LogicException( 'Invalid event service configuration.' );
 				}
-				return new EventService( new DatabaseEventRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+				$documents = $container->get( DatabaseDocumentRepository::class );
+				if ( ! $documents instanceof DatabaseDocumentRepository ) {
+					throw new LogicException( 'Invalid event document configuration.' );
+				}
+				return new EventService( new DatabaseEventRepository( $wpdb ), $documents, new Transaction( $wpdb ), new Access( $authorization ), $audit );
 			}
 		);
 		$container->set(
@@ -295,7 +299,6 @@ final class ServiceProvider {
 						'202701010004_CreateMembershipTypes'   => new CreateMembershipTypes( $wpdb ),
 						'202701010005_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
 						'202701010006_CreateFinanceTables'     => new CreateFinanceTables( $wpdb ),
-						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
 						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
 					)
 				);

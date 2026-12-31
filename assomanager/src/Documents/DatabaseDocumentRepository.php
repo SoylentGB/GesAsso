@@ -41,7 +41,7 @@ final class DatabaseDocumentRepository {
 		$total = (int) $this->db->get_var( $this->db->prepare( "SELECT COUNT(*) FROM %i WHERE {$where}", array_merge( array( $table ), $args ) ) );
 		$rows  = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT id, file_name, mime_type, size_bytes, author_user_id, owner_person_id, category, folder, module, project, section, confidentiality, retain_until, status, created_at FROM %i WHERE {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d",
+				"SELECT id, file_name, mime_type, size_bytes, author_user_id, category, folder, module, project, section, confidentiality, retain_until, status, created_at FROM %i WHERE {$where} ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d",
 				array_merge( array( $table ), $args, array( $per_page, ( $page - 1 ) * $per_page ) )
 			),
 			ARRAY_A
@@ -110,10 +110,45 @@ final class DatabaseDocumentRepository {
 		return null !== $found;
 	}
 
+	public function personLinked( int $person_id ): bool {
+		$found = $this->db->get_var( $this->db->prepare( 'SELECT id FROM %i WHERE id = %d AND wp_user_id IS NOT NULL', $this->table( 'asm_people' ), $person_id ) );
+		$this->check();
+		return null !== $found;
+	}
+
+	public function isActive( int $id ): bool {
+		$found = $this->db->get_var( $this->db->prepare( 'SELECT id FROM %i WHERE id = %d AND status = %s', $this->table( 'asm_documents' ), $id, 'active' ) );
+		$this->check();
+		return null !== $found;
+	}
+
+	public function canView( int $id, int $user_id ): bool {
+		$allowed = $this->db->get_var(
+			$this->db->prepare(
+				'SELECT 1 FROM %i d
+				WHERE d.id = %d AND d.status = %s AND (
+					d.owner_person_id IN (SELECT id FROM %i WHERE wp_user_id = %d)
+					OR d.id IN (SELECT document_id FROM %i WHERE user_id = %d)
+				) LIMIT 1',
+				$this->table( 'asm_documents' ),
+				$id,
+				'active',
+				$this->table( 'asm_people' ),
+				$user_id,
+				$this->table( 'asm_document_access' ),
+				$user_id
+			)
+		);
+		$this->check();
+		return '1' === (string) $allowed;
+	}
+
 	/** @param array<string,mixed> $row @return array<string,mixed> */
 	private function present( array $row ): array {
 		foreach ( array( 'id', 'size_bytes', 'author_user_id', 'owner_person_id' ) as $field ) {
-			$row[ $field ] = null === $row[ $field ] ? null : (int) $row[ $field ];
+			if ( array_key_exists( $field, $row ) ) {
+				$row[ $field ] = null === $row[ $field ] ? null : (int) $row[ $field ];
+			}
 		}
 		return $row;
 	}

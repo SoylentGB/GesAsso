@@ -35,7 +35,14 @@ final class DocumentsController {
 				array( 'methods' => 'POST', 'callback' => array( $this, 'create' ), 'permission_callback' => array( $this, 'authenticated' ) ),
 			)
 		);
-		register_rest_route( self::NS, '/documents/(?P<id>[1-9][0-9]*)', array( 'methods' => 'DELETE', 'callback' => array( $this, 'deactivate' ), 'permission_callback' => array( $this, 'authenticated' ) ) );
+		register_rest_route(
+			self::NS,
+			'/documents/(?P<id>[1-9][0-9]*)',
+			array(
+				array( 'methods' => 'GET', 'callback' => array( $this, 'get' ), 'permission_callback' => array( $this, 'authenticated' ) ),
+				array( 'methods' => 'DELETE', 'callback' => array( $this, 'deactivate' ), 'permission_callback' => array( $this, 'authenticated' ) ),
+			)
+		);
 	}
 
 	public function authenticated(): bool|WP_Error {
@@ -55,8 +62,39 @@ final class DocumentsController {
 	}
 
 	public function create( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$result = $this->run( fn(): array => $this->documents->create( $request->get_json_params() ?? array(), $request->get_file_params()['file'] ?? array() ) );
+		$input = $request->get_json_params();
+		if ( ! is_array( $input ) ) {
+			$input = $this->normalizeMultipart( $request->get_body_params() );
+		}
+		$result = $this->run( fn(): array => $this->documents->create( $input, $request->get_file_params()['file'] ?? array() ) );
 		return $result instanceof WP_Error ? $result : new WP_REST_Response( $result, 201 );
+	}
+
+	/** @param array<mixed> $input @return array<mixed> */
+	private function normalizeMultipart( array $input ): array {
+		if ( isset( $input['owner_person_id'] ) ) {
+			$value = $input['owner_person_id'];
+			if ( '' === $value ) {
+				$input['owner_person_id'] = null;
+			} elseif ( is_string( $value ) && ctype_digit( $value ) ) {
+				$input['owner_person_id'] = filter_var( $value, FILTER_VALIDATE_INT );
+			}
+		}
+		if ( isset( $input['access_user_ids'] ) && is_string( $input['access_user_ids'] ) ) {
+			$decoded = json_decode( $input['access_user_ids'], true );
+			$input['access_user_ids'] = is_array( $decoded ) ? $decoded : $input['access_user_ids'];
+		}
+		if ( is_array( $input['access_user_ids'] ?? null ) ) {
+			$input['access_user_ids'] = array_map(
+				static fn( mixed $id ): mixed => is_string( $id ) && ctype_digit( $id ) ? filter_var( $id, FILTER_VALIDATE_INT ) : $id,
+				$input['access_user_ids']
+			);
+		}
+		return $input;
+	}
+
+	public function get( WP_REST_Request $request ): array|WP_Error {
+		return $this->run( fn(): array => $this->documents->get( (int) $request['id'] ) );
 	}
 
 	public function deactivate( WP_REST_Request $request ): array|WP_Error {

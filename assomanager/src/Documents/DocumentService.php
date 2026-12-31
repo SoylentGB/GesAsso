@@ -38,6 +38,22 @@ final class DocumentService {
 		return $this->documents->listing( $page, $per_page, $user, $this->access->can( 'asm_manage_documents' ) );
 	}
 
+	/** @return array<string,mixed> */
+	public function get( int $id ): array {
+		$user = $this->access->user();
+		if ( $user < 1 ) {
+			throw new MembersException( 'rest_not_logged_in', 401 );
+		}
+		if ( ! $this->access->can( 'asm_manage_documents' ) && ! $this->documents->canView( $id, $user ) ) {
+			throw MembersException::notFound();
+		}
+		$document = $this->documents->find( $id ) ?? throw MembersException::notFound();
+		if ( ! $this->access->can( 'asm_manage_documents' ) ) {
+			unset( $document['owner_person_id'] );
+		}
+		return $document;
+	}
+
 	/** @param array<mixed> $input @param array<string,mixed> $upload @return array<string,mixed> */
 	public function create( array $input, array $upload ): array {
 		$this->access->require( 'asm_manage_documents' );
@@ -53,7 +69,8 @@ final class DocumentService {
 		$path = $this->storage->store( $upload['tmp_name'], 'documents/document.' . $extension );
 		try {
 			$metadata = $this->storage->metadata( $path );
-			if ( $metadata['size'] < 1 || $metadata['size'] > self::MAX_SIZE ) {
+			$expected_mime = array( 'pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png' )[ $extension ];
+			if ( $metadata['size'] < 1 || $metadata['size'] > self::MAX_SIZE || $metadata['mime_type'] !== $expected_mime ) {
 				throw MembersException::invalid();
 			}
 			$data['file_path'] = $path;
@@ -106,6 +123,7 @@ final class DocumentService {
 		$confidentiality = $input['confidentiality'] ?? 'restricted';
 		$retain = $input['retain_until'] ?? null;
 		if ( ! in_array( $confidentiality, array( 'personal', 'restricted' ), true ) ||
+			( 'personal' === $confidentiality && ( null === $owner || ! $this->documents->personLinked( $owner ) ) ) ||
 			( null !== $retain && ( ! is_string( $retain ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $retain ) || ! checkdate( (int) substr( $retain, 5, 2 ), (int) substr( $retain, 8, 2 ), (int) substr( $retain, 0, 4 ) ) ) ) ) {
 			throw MembersException::invalid();
 		}
@@ -114,6 +132,9 @@ final class DocumentService {
 			throw MembersException::invalid();
 		}
 		$users = array_values( array_unique( $users ) );
+		if ( 'personal' === $confidentiality && array() !== $users ) {
+			throw MembersException::invalid();
+		}
 		foreach ( $users as $user_id ) {
 			if ( false === get_userdata( $user_id ) ) {
 				throw MembersException::invalid();

@@ -36,8 +36,8 @@ final class DatabaseEventRepository {
 		$where = '1 = 1';
 		$args  = array();
 		if ( ! $manager ) {
-			$where = '( (visibility = %s AND status = %s) OR id IN (SELECT event_id FROM %i WHERE user_id = %d) )';
-			$args  = array( 'public', 'published', $this->table( 'asm_event_access' ), $user_id ?? 0 );
+			$where = '( (visibility = %s AND status = %s) OR id IN (SELECT ea.event_id FROM %i ea INNER JOIN %i ep ON ep.id = ea.event_id WHERE ea.user_id = %d AND ep.status IN (%s, %s)) OR id IN (SELECT r.event_id FROM %i r INNER JOIN %i p ON p.id = r.person_id WHERE p.wp_user_id = %d AND r.status = %s AND r.event_id IN (SELECT id FROM %i WHERE status IN (%s, %s))) )';
+			$args  = array( 'public', 'published', $this->table( 'asm_event_access' ), $table, $user_id ?? 0, 'published', 'cancelled', $this->table( 'asm_registrations' ), $this->table( 'asm_people' ), $user_id ?? 0, 'active', $table, 'published', 'cancelled' );
 		}
 		$total = (int) $this->db->get_var( $this->db->prepare( "SELECT COUNT(*) FROM %i WHERE {$where}", array_merge( array( $table ), $args ) ) );
 		$rows  = $this->db->get_results(
@@ -85,17 +85,44 @@ final class DatabaseEventRepository {
 		return array_map( 'intval', is_array( $users ) ? $users : array() );
 	}
 
+	/** @return list<int> */
+	public function documentIds( int $event_id ): array {
+		$ids = $this->db->get_col( $this->db->prepare( 'SELECT document_id FROM %i WHERE event_id = %d ORDER BY document_id', $this->table( 'asm_event_documents' ), $event_id ) );
+		$this->check();
+		return array_map( 'intval', is_array( $ids ) ? $ids : array() );
+	}
+
+	/** @param list<int> $document_ids */
+	public function setDocuments( int $event_id, array $document_ids ): void {
+		if ( false === $this->db->delete( $this->table( 'asm_event_documents' ), array( 'event_id' => $event_id ) ) ) {
+			throw new RuntimeException( 'Cannot update event documents.' );
+		}
+		foreach ( $document_ids as $document_id ) {
+			if ( 1 !== $this->db->insert( $this->table( 'asm_event_documents' ), array( 'event_id' => $event_id, 'document_id' => $document_id, 'created_at' => gmdate( 'Y-m-d H:i:s' ) ) ) ) {
+				throw new RuntimeException( 'Cannot update event documents.' );
+			}
+		}
+	}
+
 	public function canView( int $event_id, int $user_id ): bool {
 		$allowed = $this->db->get_var(
 			$this->db->prepare(
 				'SELECT 1 FROM %i e LEFT JOIN %i a ON a.event_id = e.id AND a.user_id = %d
-				WHERE e.id = %d AND ( (e.visibility = %s AND e.status = %s) OR a.user_id IS NOT NULL ) LIMIT 1',
+				WHERE e.id = %d AND ( (e.visibility = %s AND e.status = %s) OR (a.user_id IS NOT NULL AND e.status IN (%s, %s)) OR (e.status IN (%s, %s) AND EXISTS (SELECT 1 FROM %i r INNER JOIN %i p ON p.id = r.person_id WHERE r.event_id = e.id AND r.status = %s AND p.wp_user_id = %d)) ) LIMIT 1',
 				$this->table( 'asm_events' ),
 				$this->table( 'asm_event_access' ),
 				$user_id,
 				$event_id,
 				'public',
-				'published'
+				'published',
+				'published',
+				'cancelled',
+				'published',
+				'cancelled',
+				$this->table( 'asm_registrations' ),
+				$this->table( 'asm_people' ),
+				'active',
+				$user_id
 			)
 		);
 		$this->check();

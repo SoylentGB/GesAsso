@@ -44,6 +44,7 @@ namespace AssoManager\Tests\Security;
 
 use AssoManager\Core\Container;
 use AssoManager\Core\ServiceProvider;
+use AssoManager\Documents\DocumentDownloadPolicy;
 use AssoManager\Security\AuthorizationService;
 use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Security\OwnerPolicy;
@@ -87,6 +88,29 @@ final class AuthorizationTest extends TestCase {
 		SecurityTestState::$manager = true;
 		$this->expectException( InvalidArgumentException::class );
 		$this->permissions->set( 1, 'manage_options', true );
+	}
+
+	public function test_event_management_is_an_explicit_core_capability(): void {
+		self::assertContains( 'asm_manage_events', PermissionManager::CAPABILITIES );
+		SecurityTestState::$manager = true;
+		$this->permissions->set( 1, 'asm_manage_events', true );
+		self::assertTrue( $this->authorization->can( 1, 'asm_manage_events' ) );
+		self::assertFalse( $this->authorization->can( 2, 'asm_manage_events' ) );
+	}
+
+	public function test_document_policy_checks_owner_recipients_manager_and_availability(): void {
+		$policy = new DocumentDownloadPolicy( $this->permissions );
+		$resource = array( 'available' => true, 'owner_user_id' => 1, 'allowed_user_ids' => array( 2 ) );
+
+		self::assertTrue( $policy->allows( 1, $resource ) );
+		self::assertTrue( $policy->allows( 2, $resource ) );
+		self::assertFalse( $policy->allows( 3, $resource ) );
+		SecurityTestState::$users[3] = new SecurityTestUser();
+		SecurityTestState::$manager = true;
+		$this->permissions->set( 3, 'asm_manage_documents', true );
+		self::assertTrue( $policy->allows( 3, $resource ) );
+		$resource['available'] = false;
+		self::assertFalse( $policy->allows( 3, $resource ) );
 	}
 
 	public function test_unknown_users_actions_and_unchecked_resources_are_denied(): void {

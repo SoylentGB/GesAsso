@@ -8,6 +8,7 @@
 namespace AssoManager\Events;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Documents\DatabaseDocumentRepository;
 use AssoManager\Members\Access;
 use AssoManager\Members\MembersException;
 use AssoManager\Members\Transaction;
@@ -17,10 +18,12 @@ use Throwable;
 
 final class EventService {
 	private const MAX_AMOUNT_CENTS = 100000000;
+	private const MAX_CAPACITY     = 4294967295;
 	private const TYPES            = array( 'meeting', 'training', 'general_assembly', 'activity', 'outing', 'public_event' );
 
 	public function __construct(
 		private DatabaseEventRepository $events,
+		private DatabaseDocumentRepository $documents,
 		private Transaction $transaction,
 		private Access $access,
 		private AuditLogger $audit
@@ -44,23 +47,29 @@ final class EventService {
 		if ( null === $event || ( ! ( $user > 0 && $this->access->can( 'asm_manage_events' ) ) && ! $this->events->canView( $id, $user ) ) ) {
 			throw MembersException::notFound();
 		}
+		$event['documents'] = array_values(
+			array_filter(
+				array_map(
+					fn( int $document_id ): ?array => $this->documents->isActive( $document_id ) && ( $this->access->can( 'asm_manage_documents' ) || $this->documents->canView( $document_id, $user ) ) ? $this->documents->find( $document_id ) : null,
+					$this->events->documentIds( $id )
+				)
+			)
+		);
 		return $event;
 	}
 
 	/** @param array<mixed> $input @return array<string,mixed> */
 	public function create( array $input ): array {
 		$this->access->require( 'asm_manage_events' );
-		$data  = $this->input( $input, false );
+		$data  = $this->input( $input );
 		$users = $this->users( $input['access_user_ids'] ?? array(), $data['visibility'] );
+		$document_ids = $this->documentIds( $input['document_ids'] ?? array() );
 		return $this->transaction->run(
-			function () use ( $data, $users ): array {
+			function () use ( $data, $users, $document_ids ): array {
 				$id = $this->events->insert( $data, $users );
+				$this->events->setDocuments( $id, $document_ids );
 				$this->audit->record( 'event.create', $id );
-				$event = $this->events->find( $id );
-				if ( null === $event ) {
-					throw new MembersException( 'asm_error', 500 );
-				}
-				return $event;
+				return $this->get( $id );
 			}
 		);
 	}
@@ -68,40 +77,48 @@ final class EventService {
 	/** @param array<mixed> $input @return array<string,mixed> */
 	public function update( int $id, array $input ): array {
 		$this->access->require( 'asm_manage_events' );
-		$current = $this->events->find( $id );
-		if ( null === $current ) {
-			throw MembersException::notFound();
-		}
-		$zone = new DateTimeZone( (string) $current['timezone'] );
-		$base = array(
-			'title' => $current['title'],
-			'description' => $current['description'],
-			'event_type' => $current['event_type'],
-			'organizer' => $current['organizer'],
-			'starts_at' => ( new DateTimeImmutable( $current['starts_at_utc'], new DateTimeZone( 'UTC' ) ) )->setTimezone( $zone )->format( 'Y-m-d\TH:i:sP' ),
-			'ends_at' => ( new DateTimeImmutable( $current['ends_at_utc'], new DateTimeZone( 'UTC' ) ) )->setTimezone( $zone )->format( 'Y-m-d\TH:i:sP' ),
-			'timezone' => $current['timezone'],
-			'location' => $current['location'],
-			'capacity' => $current['capacity'],
-			'amount_cents' => $current['amount_cents'],
-			'currency' => $current['currency'],
-			'conditions' => $current['conditions'],
-			'visibility' => $current['visibility'],
-			'status' => $current['status'],
-			'access_user_ids' => $this->events->accessUsers( $id ),
-		);
-		$merged = array_replace( $base, $input );
-		$data   = $this->input( $merged, false );
-		$users  = $this->users( $merged['access_user_ids'] ?? array(), $data['visibility'] );
 		return $this->transaction->run(
-			function () use ( $id, $data, $users ): array {
-				$event = $this->events->find( $id, true );
-				if ( null === $event || ( null !== $data['capacity'] && $data['capacity'] < $this->events->activeRegistrations( $id ) ) ) {
+			function () use ( $id, $input ): array {
+				$current = $this->events->find( $id, true );
+				if ( null === $current ) {
+					throw MembersException::notFound();
+				}
+				$zone = new DateTimeZone( (string) $current['timezone'] );
+				$base = array(
+					'title' => $current['title'],
+					'description' => $current['description'],
+					'event_type' => $current['event_type'],
+					'organizer' => $current['organizer'],
+					'starts_at' => ( new DateTimeImmutable( $current['starts_at_utc'], new DateTimeZone( 'UTC' ) ) )->setTimezone( $zone )->format( 'Y-m-d\TH:i:sP' ),
+					'ends_at' => ( new DateTimeImmutable( $current['ends_at_utc'], new DateTimeZone( 'UTC' ) ) )->setTimezone( $zone )->format( 'Y-m-d\TH:i:sP' ),
+					'timezone' => $current['timezone'],
+					'location' => $current['location'],
+					'capacity' => $current['capacity'],
+					'amount_cents' => $current['amount_cents'],
+					'currency' => $current['currency'],
+					'conditions' => $current['conditions'],
+					'visibility' => $current['visibility'],
+					'status' => $current['status'],
+					'access_user_ids' => $this->events->accessUsers( $id ),
+					'document_ids' => $this->events->documentIds( $id ),
+				);
+				$merged = array_replace( $base, $input );
+				if ( 'cancelled' === $current['status'] && 'cancelled' !== ( $merged['status'] ?? null ) ) {
+					throw MembersException::conflict( 'asm_event_cancelled' );
+				}
+				if ( 'published' === $current['status'] && 'draft' === ( $merged['status'] ?? null ) ) {
+					throw MembersException::conflict( 'asm_event_unpublish' );
+				}
+				$data = $this->input( $merged );
+				$users = $this->users( $merged['access_user_ids'] ?? array(), $data['visibility'] );
+				$document_ids = $this->documentIds( $merged['document_ids'] ?? array() );
+				if ( null !== $data['capacity'] && $data['capacity'] < $this->events->activeRegistrations( $id ) ) {
 					throw MembersException::conflict( 'asm_event_capacity' );
 				}
 				$this->events->update( $id, $data, $users );
+				$this->events->setDocuments( $id, $document_ids );
 				$this->audit->record( 'event.update', $id );
-				return $this->events->find( $id ) ?? throw new MembersException( 'asm_error', 500 );
+				return $this->get( $id );
 			}
 		);
 	}
@@ -185,13 +202,13 @@ final class EventService {
 	}
 
 	/** @param array<mixed> $input @return array<string,mixed> */
-	private function input( array $input, bool $patch ): array {
-		$allowed = array( 'title', 'description', 'event_type', 'organizer', 'starts_at', 'ends_at', 'timezone', 'location', 'capacity', 'amount_cents', 'currency', 'conditions', 'visibility', 'status', 'access_user_ids' );
+	private function input( array $input ): array {
+		$allowed = array( 'title', 'description', 'event_type', 'organizer', 'starts_at', 'ends_at', 'timezone', 'location', 'capacity', 'amount_cents', 'currency', 'conditions', 'visibility', 'status', 'access_user_ids', 'document_ids' );
 		if ( array_diff( array_keys( $input ), $allowed ) ) {
 			throw MembersException::invalid();
 		}
 		$required = array( 'title', 'description', 'event_type', 'organizer', 'starts_at', 'ends_at', 'timezone', 'location', 'capacity', 'amount_cents', 'currency', 'conditions', 'visibility', 'status' );
-		if ( ! $patch && array_diff( $required, array_keys( $input ) ) ) {
+		if ( array_diff( $required, array_keys( $input ) ) ) {
 			throw MembersException::invalid();
 		}
 		try {
@@ -203,7 +220,7 @@ final class EventService {
 		}
 		$capacity = $input['capacity'] ?? null;
 		$amount = $input['amount_cents'] ?? null;
-		if ( ! is_int( $capacity ) && null !== $capacity || ( is_int( $capacity ) && $capacity < 1 ) ||
+		if ( ! is_int( $capacity ) && null !== $capacity || ( is_int( $capacity ) && ( $capacity < 1 || $capacity > self::MAX_CAPACITY ) ) ||
 			! is_int( $amount ) || $amount < 0 || $amount > self::MAX_AMOUNT_CENTS ||
 			! is_string( $input['currency'] ?? null ) || 1 !== preg_match( '/^[A-Z]{3}$/D', $input['currency'] ) ||
 			! is_string( $input['event_type'] ?? null ) || ! in_array( $input['event_type'], self::TYPES, true ) ||
@@ -234,7 +251,13 @@ final class EventService {
 		if ( ! is_string( $value ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/D', $value ) ) {
 			throw MembersException::invalid();
 		}
-		return new DateTimeImmutable( $value );
+		$value = str_ends_with( $value, 'Z' ) ? substr( $value, 0, -1 ) . '+00:00' : $value;
+		$date = DateTimeImmutable::createFromFormat( '!Y-m-d\TH:i:sP', $value );
+		$errors = DateTimeImmutable::getLastErrors();
+		if ( false === $date || ( false !== $errors && ( 0 !== $errors['warning_count'] || 0 !== $errors['error_count'] ) ) ) {
+			throw MembersException::invalid();
+		}
+		return $date;
 	}
 
 	private function text( mixed $value, int $max, bool $required ): string {
@@ -263,5 +286,20 @@ final class EventService {
 			}
 		}
 		return $value;
+	}
+
+	/** @return list<int> */
+	private function documentIds( mixed $value ): array {
+		if ( ! is_array( $value ) || array_filter( $value, static fn( mixed $id ): bool => ! is_int( $id ) || $id < 1 ) ) {
+			throw MembersException::invalid();
+		}
+		$ids  = array_values( array_unique( $value ) );
+		$user = $this->access->user();
+		foreach ( $ids as $id ) {
+			if ( ! $this->documents->isActive( $id ) || ! ( $this->access->can( 'asm_manage_documents' ) || $this->documents->canView( $id, $user ) ) ) {
+				throw MembersException::notFound();
+			}
+		}
+		return $ids;
 	}
 }

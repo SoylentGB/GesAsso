@@ -11,7 +11,7 @@
 		"build": "webpack --mode=production",
 		"start": "webpack --mode=development --watch",
 		"lint:js": "eslint . --max-warnings=0",
-		"test:js": "node --test assomanager/assets/src/lib/"
+		"test:js": "node --test assomanager/assets/src/lib/*.test.mjs"
 	},
 	"prettier": "@wordpress/prettier-config",
 	"devDependencies": {

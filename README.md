@@ -12,6 +12,38 @@ Module WordPress de gestion d'une association loi 1901.
 - [Guide d'installation et de mise à jour](#installation-et-mise-à-jour)
 - [Guide développeur et conventions](#développement-et-conventions)
 
+## Notes de version provisoires — 0.1.0
+
+Version de développement, non validée pour la production. Le Core comprend
+notamment les migrations, les permissions, le journal d'audit, le stockage privé,
+les services d'adhérents et de cotisations, ainsi que des interfaces
+d'administration, d'événements et de documents. Le portail adhérent et ses
+limites sont décrits ci-dessous. Le Core ne nécessite pas Premium.
+
+Avant publication, restent notamment à réaliser et documenter :
+
+- les tests de sécurité en environnement WordPress et la revue des accès,
+  téléchargements, exports, sauvegardes et restaurations ;
+- l'examen RGPD des traitements et des procédures d'information, d'accès,
+  de rectification, d'effacement et de conservation. La désinstallation
+  conserve les données et le paramètre de conservation ne constitue pas une
+  purge automatique ni une garantie de conformité ;
+- des benchmarks sur des données synthétiques représentatives, avec versions,
+  configuration, volumétrie, charge, latences et ressources mesurées, puis la
+  définition de seuils et la vérification des requêtes lentes ;
+- les parcours clavier et lecteur d'écran et les contrôles d'accessibilité
+  visant WCAG 2.2 AA sur les interfaces réelles ;
+- les tests de la matrice de compatibilité complète et une installation ainsi
+  qu'une mise à jour depuis l'artefact distribuable.
+
+Ces points ne sont pas validés par les seuls tests automatisés du dépôt ; aucune
+conformité juridique ou d'accessibilité n'est revendiquée.
+
+Contrôle local du 31 décembre 2026 : sur Node.js 24.22.1, les huit tests
+JavaScript et le build réussissent ; ESLint échoue sur des diagnostics existants.
+Les tests PHP n'ont pas été exécutés : l'installation des dépendances de
+développement Composer n'a pas abouti et aucune base de test n'était disponible.
+
 ## Architecture
 
 La [spécification technique](docs/specification-technique-core.md) décrit

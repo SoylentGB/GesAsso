@@ -93,6 +93,59 @@ final class PortalTest extends TestCase {
 		return array( $person, $membership );
 	}
 
+	public function test_complete_membership_journey(): void {
+		$type = $this->memberships->createType( array( 'label' => 'Annuelle', 'default_amount_cents' => 2000, 'duration_months' => 12 ) )['id'];
+		$this->user = 0;
+		$id = $this->memberships->apply( array( 'first_name' => 'Ada', 'last_name' => 'Doe', 'email' => 'ada@example.org', 'type_id' => $type, 'start_date' => '2027-01-01' ) );
+
+		$this->user = self::ADMIN;
+		$request = $this->memberships->get( $id );
+		self::assertSame( 'demande', $request['status'] );
+		self::assertNull( $request['due'] );
+		self::assertSame( 1, $this->memberships->list( 'demande', null, 1, 10 )['total'] );
+		$accepted = $this->memberships->decide( $id, 'accept', 'journey-decision', '2027-12-31' );
+		self::assertSame( 'en_attente_paiement', $accepted['status'] );
+		self::assertSame( $accepted, $this->memberships->decide( $id, 'accept', 'journey-decision', '2027-12-31' ) );
+		$due = $accepted['due']['id'];
+		self::assertSame( 1, $this->payments->dues( $id, 1, 10 )['total'] );
+
+		$first_input = array( 'amount_cents' => 500, 'method' => 'cheque', 'payment_date' => '2027-06-15', 'operation_key' => 'journey-payment-1' );
+		$first = $this->payments->record( $due, $first_input );
+		self::assertSame( $first, $this->payments->record( $due, $first_input ) );
+		$summary = $this->payments->due( $due );
+		self::assertSame( array( 1500, 'partielle', 1 ), array( $summary['balance_cents'], $summary['status'], count( $summary['payments'] ) ) );
+		self::assertSame( 'en_attente_paiement', $this->memberships->get( $id )['status'] );
+		$this->expectError( 'asm_overpayment', 409, fn() => $this->payments->record( $due, array( 'amount_cents' => 1501, 'method' => 'cheque', 'payment_date' => '2027-06-15', 'operation_key' => 'journey-overpayment' ) ) );
+		$payment = $this->payments->record( $due, array( 'amount_cents' => 1500, 'method' => 'cheque', 'payment_date' => '2027-06-15', 'operation_key' => 'journey-payment-2' ) );
+		$summary = $this->payments->due( $due );
+		self::assertSame( array( 0, 'payee', 2 ), array( $summary['balance_cents'], $summary['status'], count( $summary['payments'] ) ) );
+		$active = $this->memberships->get( $id );
+		self::assertSame( 'active', $active['status'] );
+
+		$this->user = 7;
+		$this->expectError( 'asm_account_not_linked', 403, fn() => $this->portal->profile() );
+		$this->user = self::ADMIN;
+		$this->links->propose( $request['person_id'], 7 );
+		$this->user = 7;
+		$this->expectError( 'asm_account_not_linked', 403, fn() => $this->portal->profile() );
+		$this->links->confirm( $request['person_id'] );
+		self::assertSame( 'Ada', $this->portal->profile()['first_name'] );
+		self::assertSame( '0102030405', $this->portal->updateProfile( array( 'phone' => '0102030405' ) )['phone'] );
+		self::assertSame( $id, $this->portal->memberships( 1, 10 )['items'][0]['id'] );
+		self::assertSame( 0, $this->portal->dues( 1, 10 )['items'][0]['balance_cents'] );
+		self::assertSame( 1500, $this->payments->receipt( $payment['id'] )['amount_cents'] );
+
+		$this->expectError( 'asm_period_overlap', 409, fn() => $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2027-12-31' ) ) );
+		$renewal = $this->portal->renew( array( 'type_id' => $type, 'start_date' => '2028-01-01' ) );
+		self::assertSame( array( $request['person_id'], 'demande', null ), array( $renewal['person_id'], $renewal['status'], $renewal['due'] ) );
+		self::assertNotSame( $id, $renewal['id'] );
+		self::assertSame( 2, $this->portal->memberships( 1, 10 )['total'] );
+		$this->user = self::ADMIN;
+		self::assertSame( $active, $this->memberships->get( $id ) );
+		$this->today = '2028-01-01';
+		self::assertSame( 'expiree', $this->memberships->get( $id )['status'] );
+	}
+
 	public function test_proposal_grants_nothing_until_the_recipient_confirms(): void {
 		[ $person ] = $this->member( 'Ada', 7 );
 		$other      = $this->memberships->get( $this->memberships->apply( array( 'first_name' => 'Bob', 'last_name' => 'Roe', 'type_id' => $this->memberships->types()[0]['id'], 'start_date' => '2028-01-01' ) ) )['person_id'];

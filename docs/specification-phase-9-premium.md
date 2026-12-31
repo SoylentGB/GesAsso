@@ -1,6 +1,6 @@
 # Phase 9 — Premium, licences, ASM-13 et paiement en ligne
 
-**Statut : spécification proposée, à valider avant implémentation.** Aucune fonction Premium, licence, automatisation ou intégration de paiement n'est livrée par ce document. Il précise le [cahier des charges](cahier-des-charges-v2.md#18-freemium-licences-et-abonnements) (§18-19), la [spécification du Core](specification-technique-core.md#18-compatibilité-premium) (§15 et §18) et les ADR [0011](adr/0011-taches-planifiees.md), [0013](adr/0013-premium-independant.md) et [0016](adr/0016-core-autonome.md). Les valeurs marquées *(proposé)* sont des arbitrages à confirmer.
+**Statut : spécification validée le 2026-12-31.** Le cadrage de la phase 9 et les décisions ci-dessous sont validés ; ils n'autorisent pas à eux seuls l'implémentation. Chaque famille métier conserve l'obligation d'une spécification détaillée validée avant son sprint. Ce document précise le [cahier des charges](cahier-des-charges-v2.md#18-freemium-licences-et-abonnements) (§18-19), la [spécification du Core](specification-technique-core.md#18-compatibilité-premium) (§15 et §18) et les ADR [0011](adr/0011-taches-planifiees.md), [0013](adr/0013-premium-independant.md) et [0016](adr/0016-core-autonome.md).
 
 ## Périmètre
 
@@ -14,7 +14,7 @@
 | Gouvernance | Assemblées générales avancées, procurations, quorum, votes électroniques sous réserve de validation des exigences applicables et historique des mandats |
 | Ressources | Planning des bénévoles, suivi des heures, inventaire du matériel et réservation des locaux |
 
-La facturation des abonnements Premium relève d'une infrastructure commerciale distincte. Les prestataires de paiement et leur ordre de prise en charge restent à sélectionner ; Stripe et HelloAsso sont des candidats, sans exclure d'autres prestataires retenus après étude. Le prélèvement récurrent et les webhooks sortants vers des tiers ne sont pas inclus dans le périmètre initial.
+La facturation des abonnements Premium relève d'une infrastructure commerciale distincte et n'est pas couverte par le choix du prestataire de paiement des associations ci-dessous. Son prestataire devra être sélectionné dans une spécification commerciale distincte. Le prélèvement récurrent et les webhooks sortants vers des tiers ne sont pas inclus dans le périmètre initial.
 
 Cette liste fixe le périmètre fonctionnel cible, pas une autorisation d'implémenter immédiatement chaque fonction. Chaque famille métier doit faire l'objet d'une spécification détaillée et validée avant développement, avec ses données, règles, capacités, routes, exports, audit et critères d'acceptation. Les comportements non définis ci-dessous restent à arbitrer dans ces spécifications.
 
@@ -25,20 +25,25 @@ Le Core ne dépend jamais de Premium. Le plugin Premium utilise des contrats pub
 Données : identifiant, clé ou jeton, offre, statut, date de début, date d'expiration, domaine et activation. La clé est un secret : jamais journalisée, renvoyée par REST ni affichée en entier.
 
 - Une licence autorise une seule installation WordPress à la fois, tests compris. Le transfert exige de désactiver l'ancienne activation ; la récupération d'une installation perdue passe par le portail client.
-- Le serveur de licences renvoie une réponse signée, vérifiée par le plugin avec une clé publique. Dates en UTC.
-- Vérification quotidienne *(proposé)*. Aucune donnée d'adhérent n'est transmise au serveur de licences.
+- Un serveur de licences dédié, exploité par l'éditeur et accessible en HTTPS, gère les activations. Il ne reçoit aucune donnée d'adhérent.
+- Les réponses de licence sont des jetons JWS signés en RS256, avec un identifiant de clé (`kid`) et des dates UTC. Le plugin embarque les clés publiques autorisées ; la clé privée reste exclusivement sur le serveur de licences, protégée par son dispositif de gestion de clés. La rotation accepte temporairement l'ancienne et la nouvelle clé publique.
+- Le plugin vérifie la licence une fois par jour. Il n'active pas de licence dont la signature, l'identifiant d'installation, le statut ou les dates sont invalides.
 
 | État | Condition | Fonctions Premium |
 |---|---|---|
 | `non_activee` | Aucune activation | Restreintes |
 | `active` | Réponse signée valide, avant expiration | Disponibles |
-| `verification_impossible` | Serveur injoignable ; dernière réponse `active` datant de 14 jours au plus *(proposé)* | Disponibles, avec avertissement, jamais au-delà de l'expiration connue |
+| `verification_impossible` | Serveur injoignable ; dernière réponse `active` datant de 14 jours au plus | Disponibles, avec avertissement, jamais au-delà de l'expiration connue |
 | `expiree` | Date d'expiration dépassée | Restreintes |
 | `suspendue` | Révocation, activation transférée ou tolérance de vérification épuisée | Restreintes |
 
+## Dépôt et distribution
+
+Le code source Premium est conservé dans un dépôt privé dédié `assomanager-premium`, séparé du dépôt public du Core. Le plugin est distribué sous forme d'archive ZIP depuis le portail client officiel, avec mises à jour servies en HTTPS après vérification de la licence ; il n'est pas publié sur WordPress.org. La livraison d'une archive ne modifie jamais le Core.
+
 ## Politique d'expiration
 
-Elle s'applique dès l'expiration, sans délai de grâce *(proposé)*, et de la même façon aux états `suspendue` et `non_activee`. Un avertissement aux administrateurs précède l'échéance de 30 puis 7 jours *(proposé)*.
+Elle s'applique dès l'expiration, sans délai de grâce, et de la même façon aux états `suspendue` et `non_activee`. La tolérance de 14 jours en cas d'indisponibilité du serveur n'est pas un délai de grâce : elle ne prolonge jamais une licence au-delà de son expiration connue. Un avertissement aux administrateurs est envoyé 30 puis 7 jours avant l'échéance.
 
 | Élément | Après expiration |
 |---|---|
@@ -69,16 +74,16 @@ Le Core n'exporte pas aujourd'hui les adhésions, cotisations, paiements, évén
 
 ## ASM-13 — Automatisations
 
-Le périmètre cible comprend des relances automatiques, des notifications programmées et des scénarios personnalisés. Une règle associe un déclencheur (événement ou échéance), des conditions et une action. La première version *(proposé)* se limite à l'envoi de courriels à partir de modèles : bienvenue, confirmation de paiement, relance de cotisation et rappel d'événement. Les convocations et documents sont à spécifier ensuite.
+Le périmètre cible comprend des relances automatiques, des notifications programmées et des scénarios personnalisés. Une règle associe un déclencheur (événement ou échéance), des conditions et une action. Le premier lot se limite à l'envoi de courriels à partir de modèles : bienvenue, confirmation de paiement, relance de cotisation et rappel d'événement. Les convocations, pièces jointes et scénarios personnalisés sont hors de ce lot et nécessitent une spécification distincte.
 
 - Les règles sont désactivées par défaut et gérées avec `asm_manage_settings` ; un aperçu des destinataires précède l'activation.
 - Les tâches suivent l'ADR 0011 : identifiant, échéance, statut, tentatives, dernière erreur, verrou et reprises bornées. WP-Cron est l'adaptateur initial ; il n'assure pas une heure d'exécution exacte.
 - Une même règle n'agit qu'une fois par ressource et échéance. La licence, les conditions et l'opposition du destinataire sont revérifiées à l'exécution.
 - Créations, modifications et exécutions sont auditées sans contenu des messages. Base légale, information et conservation sont à valider par l'association.
 
-## Paiement en ligne — prestataire à sélectionner
+## Paiement en ligne — HelloAsso retenu
 
-Le périmètre cible comprend les paiements en ligne, y compris fractionnés. Stripe, HelloAsso ou un autre prestataire retenu pourront être intégrés après étude ; le choix du premier prestataire et le contrat d'intégration restent ouverts. Chaque association utilise son propre compte chez le prestataire ; les fonds ne transitent pas par AssoManager. Les identifiants d'API sont des secrets. Aucune donnée bancaire n'est saisie ni stockée dans WordPress.
+HelloAsso est le premier prestataire retenu pour les paiements en ligne. Chaque association utilise son propre compte chez le prestataire ; les fonds ne transitent pas par AssoManager. Les identifiants d'API sont des secrets. Aucune donnée bancaire n'est saisie ni stockée dans WordPress. Les paiements fractionnés restent un lot ultérieur, à spécifier avant son sprint.
 
 1. L'adhérent choisit une cotisation qui lui appartient ; le serveur fixe le montant à partir du solde, en centimes EUR. Le mode fractionné, les échéances et leur effet sur le solde restent à définir.
 2. Le serveur crée une intention de paiement auprès du prestataire retenu et redirige l'adhérent vers celui-ci.
@@ -90,10 +95,9 @@ Un encaissement qui ne peut pas être imputé (solde déjà réglé, cotisation 
 
 ### Faisabilité et choix du prestataire à confirmer
 
-- Évaluer HelloAsso, Stripe et tout autre candidat retenu : accès et documentation API, environnement de test, authentification, notifications, idempotence, réconciliation, limites d'appel, frais, conditions d'utilisation et obligations RGPD.
-- Pour HelloAsso, la [documentation de l'API](https://dev.helloasso.com/docs/api-overview) décrit un parcours de paiement et un environnement de test (consultée via des extraits indexés, au 31 décembre 2026).
-- La [signature des notifications HelloAsso](https://dev.helloasso.com/docs/secure-webhook) est annoncée comme réservée aux partenaires, alors que le cahier §19 impose signature, anti-rejeu et idempotence. Décider entre un partenariat et une dérogation explicite au cahier ; dans le second cas, la notification n'est qu'un signal et seule la vérification par l'API fait foi.
-- Définir les règles de paiements fractionnés (échéancier, défaut, annulation, remboursement, rapprochement et traitement d'un paiement partiel) avant leur implémentation.
+- La [documentation HelloAsso](https://dev.helloasso.com/docs/api-overview) décrit l'API de paiement et un environnement de test. La [documentation de sécurisation des webhooks](https://dev.helloasso.com/docs/secure-webhook), consultée le 31 décembre 2026, décrit `x-ha-signature`, calculée en HMAC-SHA-256 avec la clé de signature et le corps brut de la notification. HelloAsso est donc retenu sans dérogation à l'exigence de signature du cahier §19.
+- La disponibilité effective des identifiants API et de la clé de signature pour chaque association est un prérequis d'activation de l'intégration. Vérifier la signature en temps constant, dédupliquer chaque notification et confirmer l'état, le montant et la cotisation auprès de l'API avant d'enregistrer un paiement ; en cas d'échec de signature ou de vérification, ne rien imputer.
+- Les règles de paiements fractionnés (échéancier, défaut, annulation, remboursement, rapprochement et traitement d'un paiement partiel) seront détaillées et validées avant le sprint correspondant.
 
 ## Prérequis dans le Core
 
@@ -113,10 +117,6 @@ L'abstraction de tâches de l'ADR 0011 n'est pas encore implémentée. `FeatureM
 4. Une seconde activation simultanée est refusée ; une réponse de licence falsifiée ou périmée n'active rien.
 5. Une notification répétée, falsifiée ou concurrente ne crée ni double paiement ni paiement non vérifié, y compris après expiration.
 
-## Décisions ouvertes
+## Spécifications métier restant à valider
 
-- Valider les valeurs *(proposé)* : fréquence et tolérance de vérification, délai de grâce, préavis et premier lot d'automatisations.
-- Choisir le serveur de licences, le format de signature et la gestion des clés.
-- Choisir le dépôt ou dossier du plugin Premium et son mode de distribution.
-- Définir et valider les spécifications fonctionnelles des familles gestion avancée, finances et comptabilité, collaboration, gouvernance et ressources.
-- Sélectionner le premier prestataire de paiement, trancher la faisabilité HelloAsso et la question de la signature, puis spécifier les paiements fractionnés.
+Les décisions de cadrage de phase 9 sont tranchées dans ce document. Les spécifications fonctionnelles détaillées des familles gestion avancée, finances et comptabilité, collaboration, gouvernance et ressources, ainsi que des paiements fractionnés, restent à valider avant leurs sprints respectifs. Aucun de ces modules ne peut être implémenté sur la seule base de la présente validation.

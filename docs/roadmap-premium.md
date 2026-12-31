@@ -44,7 +44,7 @@ Durée indicative de chaque sprint : 2 semaines.
 
 | Sprint | Thème | Travaux | Livrable / acceptation |
 |---|---|---|---|
-| 1 | Architecture du plugin | Créer le plugin `assomanager-premium`, Composer/PSR-4, bootstrap, vérification du Core, conteneur, registre des modules et CI | Plugin activable, tests d'activation, aucune suppression de données |
+| 1 | Architecture du plugin | [Spécification PREM-S1 (proposition à valider)](specification-prem-s1-architecture.md) : créer le plugin `assomanager-premium`, Composer/PSR-4, bootstrap, vérification du Core, conteneur, registre des modules et CI | Plugin activable, tests d'activation, aucune suppression de données |
 | 2 | Licences et FeatureGate | `LicenseService`, `LicenseClient`, cache, vérification, expiration, indisponibilité réseau, écran d'activation et audit | Fonctions payantes protégées ; Core utilisable sans licence |
 | 3 | Familles et collectifs | Groupes, membres, contact principal, adhésions collectives, cotisation commune, API REST et interface React | Plusieurs personnes reliées à un groupe sans perdre leur historique |
 | 4 | Champs personnalisés et workflows | Définitions/valeurs de champs, validation, permissions, formulaires dynamiques, instances de workflow, transitions et historique | Un gestionnaire configure un champ et un circuit d'approbation sans coder |

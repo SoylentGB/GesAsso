@@ -6,6 +6,7 @@ Module WordPress de gestion d'une association loi 1901.
 - [Cahier des charges V2](docs/cahier-des-charges-v2.md)
 - [Spécification technique du Core](docs/specification-technique-core.md)
 - [Plan d'organisation du développement](docs/plan-de-developpement.md)
+- [Phase 9 : Premium, licences, expiration et paiement en ligne (proposition)](docs/specification-phase-9-premium.md)
 - [Matrice de compatibilité WordPress / PHP / MySQL-MariaDB](docs/cahier-des-charges-v2.md#211-matrice-de-compatibilité)
 - [Architecture actuelle](#architecture)
 - [Guide d'installation et de mise à jour](#installation-et-mise-à-jour)

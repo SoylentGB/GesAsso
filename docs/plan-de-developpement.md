@@ -320,7 +320,7 @@ docs/        cahier des charges, spécifications, ADR, ce plan
 assomanager/ plugin Core (à créer au Lot A, structure ST-CORE-001 §4)
 ```
 
-Le plugin Premium aura son propre dépôt ou dossier dédié, créé en phase 9.
+Le plugin Premium aura son propre dépôt ou dossier dédié, créé en phase 9. La [spécification de la phase 9](specification-phase-9-premium.md), à valider, propose la politique d'expiration et les prérequis.
 
 ## 8. Suivi et workflow
 

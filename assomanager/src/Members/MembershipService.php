@@ -8,6 +8,10 @@
 namespace AssoManager\Members;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Events\Event;
+use AssoManager\Events\EventPublisher;
+use DateTimeImmutable;
+use DateTimeZone;
 
 final class MembershipService {
 	private const MAX_AMOUNT_CENTS = 100000000;
@@ -31,7 +35,8 @@ final class MembershipService {
 		private Transaction $transaction,
 		private Access $access,
 		private AuditLogger $audit,
-		?callable $today = null
+		?callable $today = null,
+		private ?EventPublisher $events = null
 	) {
 		$this->today = $today ?? static fn(): string => wp_date( 'Y-m-d' );
 	}
@@ -119,7 +124,7 @@ final class MembershipService {
 			throw MembersException::invalid();
 		}
 		$person = PersonData::normalize( $input, array( 'first_name', 'last_name', 'email', 'phone', 'address' ) );
-		return $this->transaction->run(
+		$membership_id = $this->transaction->run(
 			function () use ( $person, $type_id, $start ): int {
 				$type = $this->memberships->type( $type_id );
 				if ( null === $type || 1 !== (int) $type['active'] ) {
@@ -139,6 +144,13 @@ final class MembershipService {
 				return $id;
 			}
 		);
+		$membership = $this->memberships->membership( $membership_id );
+		$correlation_id = bin2hex( random_bytes( 16 ) );
+		if ( null !== $membership ) {
+			$this->events?->publish( Event::create( 'member.created', 'member', (string) $membership['person_id'], array(), $correlation_id ) );
+		}
+		$this->events?->publish( Event::create( 'membership.created', 'membership', (string) $membership_id, array(), $correlation_id ) );
+		return $membership_id;
 	}
 
 	/**
@@ -196,8 +208,9 @@ final class MembershipService {
 			throw MembersException::invalid();
 		}
 		$fingerprint = hash( 'sha256', json_encode( array( $membership_id, $decision, $due_date ), JSON_THROW_ON_ERROR ) );
-		return $this->transaction->run(
-			function () use ( $membership_id, $decision, $operation_key, $due_date, $fingerprint ): array {
+		$approved = false;
+		$result   = $this->transaction->run(
+			function () use ( $membership_id, $decision, $operation_key, $due_date, $fingerprint, &$approved ): array {
 				$operation = $this->memberships->operation( $operation_key );
 				if ( null !== $operation ) {
 					if ( 'decision' !== $operation['type'] || $fingerprint !== $operation['fingerprint'] ) {
@@ -223,9 +236,14 @@ final class MembershipService {
 				$this->memberships->updateMembership( $membership_id, array( 'status' => $status, 'decided_at' => $now ) );
 				$this->audit->record( 'accept' === $decision ? 'membership.accept' : 'membership.refuse', $membership_id );
 				$this->memberships->recordOperation( $operation_key, 'decision', $fingerprint, $membership_id );
+				$approved = 'accept' === $decision;
 				return $this->present( (array) $this->memberships->membership( $membership_id ) );
 			}
 		);
+		if ( $approved ) {
+			$this->events?->publish( Event::create( 'membership.approved', 'membership', (string) $membership_id ) );
+		}
+		return $result;
 	}
 
 	/**
@@ -236,7 +254,7 @@ final class MembershipService {
 	 */
 	public function cancel( int $membership_id ): array {
 		$this->access->require( 'asm_manage_memberships' );
-		return $this->transaction->run(
+		$membership = $this->transaction->run(
 			function () use ( $membership_id ): array {
 				$membership = $this->memberships->membership( $membership_id, true );
 				if ( null === $membership ) {
@@ -253,6 +271,8 @@ final class MembershipService {
 				return $this->present( (array) $this->memberships->membership( $membership_id ) );
 			}
 		);
+		$this->events?->publish( Event::create( 'membership.cancelled', 'membership', (string) $membership_id ) );
+		return $membership;
 	}
 
 	/**
@@ -267,7 +287,9 @@ final class MembershipService {
 		if ( null === $membership ) {
 			throw MembersException::notFound();
 		}
-		return $this->present( $membership );
+		$presented = $this->present( $membership );
+		$this->publishExpiration( $membership );
+		return $presented;
 	}
 
 	/**
@@ -285,6 +307,9 @@ final class MembershipService {
 			throw MembersException::invalid();
 		}
 		$result = $this->memberships->memberships( $status, $person_id, max( 1, $page ), min( 100, max( 1, $per_page ) ) );
+		foreach ( $result['items'] as $row ) {
+			$this->publishExpiration( $row );
+		}
 		return array(
 			'items' => array_map( fn( array $row ): array => $this->present( $row ), $result['items'] ),
 			'total' => $result['total'],
@@ -301,6 +326,9 @@ final class MembershipService {
 	 */
 	public function listFor( int $person_id, int $page, int $per_page ): array {
 		$result = $this->memberships->memberships( null, $person_id, max( 1, $page ), min( 100, max( 1, $per_page ) ) );
+		foreach ( $result['items'] as $row ) {
+			$this->publishExpiration( $row );
+		}
 		return array(
 			'items' => array_map( fn( array $row ): array => $this->present( $row ), $result['items'] ),
 			'total' => $result['total'],
@@ -320,7 +348,7 @@ final class MembershipService {
 		if ( array() !== array_diff( array_keys( $input ), array( 'type_id', 'start_date' ) ) || ! is_int( $type_id ) || $type_id < 1 || ! Period::isDate( $start ) ) {
 			throw MembersException::invalid();
 		}
-		return $this->transaction->run(
+		$membership = $this->transaction->run(
 			function () use ( $person_id, $type_id, $start ): array {
 				if ( null === $this->people->find( $person_id, true ) ) {
 					throw MembersException::notFound();
@@ -346,6 +374,8 @@ final class MembershipService {
 				return $this->present( (array) $this->memberships->membership( $id ) );
 			}
 		);
+		$this->events?->publish( Event::create( 'membership.created', 'membership', (string) $membership['id'] ) );
+		return $membership;
 	}
 
 	/**
@@ -370,6 +400,33 @@ final class MembershipService {
 				'amount_cents' => (int) $due['amount_cents'],
 				'due_date'     => (string) $due['due_date'],
 			),
+		);
+	}
+
+	/**
+	 * Publish one stable expiration occurrence on the first read after the period ends.
+	 *
+	 * @param array<string, mixed> $row Stored membership.
+	 */
+	private function publishExpiration( array $row ): void {
+		if ( ! in_array( $row['status'], array( MembershipStatus::VALIDATED, MembershipStatus::ACTIVE ), true ) || ( $this->today )() <= $row['end_date'] ) {
+			return;
+		}
+		$id          = (int) $row['id'];
+		$end_date    = (string) $row['end_date'];
+		$event_id    = sprintf( 'membership-expired-%d-%s', $id, str_replace( '-', '', $end_date ) );
+		$occurred_at = new DateTimeImmutable( $end_date . ' 23:59:59', new DateTimeZone( 'UTC' ) );
+		$this->events?->publish(
+			new Event(
+				$event_id,
+				'membership.expired',
+				1,
+				$occurred_at,
+				'membership',
+				(string) $id,
+				$event_id,
+				array( 'end_date' => $end_date )
+			)
 		);
 	}
 

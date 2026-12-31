@@ -16,6 +16,7 @@ use AssoManager\Events\EventDispatcherInterface;
 use AssoManager\Events\EventDispatchException;
 use AssoManager\Events\EventInterface;
 use AssoManager\Events\EventRegistry;
+use AssoManager\Events\EventPublisher;
 use AssoManager\Events\EventSubscriberInterface;
 use Closure;
 use DateTimeImmutable;
@@ -221,6 +222,15 @@ final class EventDispatcherTest extends TestCase {
 		} catch ( EventDispatchException $error ) {
 			self::assertSame( array( 'consumer' => $failure ), $error->getFailures() );
 		}
+	}
+
+	public function test_post_commit_publisher_reports_consumer_failure_without_failing_the_write(): void {
+		$event      = Event::create( 'member.created', 'member', '42' );
+		$failure    = new EventDispatchException( $event, array( 'consumer' => new RuntimeException( 'Restricted failure detail.' ) ) );
+		$dispatcher = $this->createMock( EventDispatcherInterface::class );
+		$dispatcher->expects( self::once() )->method( 'dispatch' )->with( $event )->willThrowException( $failure );
+
+		self::assertFalse( ( new EventPublisher( $dispatcher ) )->publish( $event ) );
 	}
 
 	/** Invalid subscriptions do not partially register a consumer. */

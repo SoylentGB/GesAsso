@@ -1,6 +1,6 @@
 <?php
 /**
- * Internal event dispatch contract.
+ * Public event dispatch contract.
  *
  * @package AssoManager
  */

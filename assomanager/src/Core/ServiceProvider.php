@@ -10,6 +10,7 @@ namespace AssoManager\Core;
 use AssoManager\Audit\AuditLogger;
 use AssoManager\Audit\AuditRepository;
 use AssoManager\Core\Contracts\ContainerInterface;
+use AssoManager\Tasks\DatabaseTaskScheduler;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateCoreTables;
@@ -25,6 +26,7 @@ use AssoManager\Events\DatabaseEventRepository;
 use AssoManager\Events\EventConsumptionStoreInterface;
 use AssoManager\Events\EventDispatcher;
 use AssoManager\Events\EventDispatcherInterface;
+use AssoManager\Events\EventPublisher;
 use AssoManager\Events\EventRegistry;
 use AssoManager\Events\EventService;
 use AssoManager\Documents\DatabaseDocumentRepository;
@@ -58,6 +60,7 @@ use AssoManager\Security\PermissionManager;
 use AssoManager\Settings\SettingsManager;
 use AssoManager\Settings\SettingsRepository;
 use AssoManager\Settings\SettingsValidator;
+use AssoManager\Tasks\TaskSchedulerInterface;
 use LogicException;
 
 /**
@@ -82,6 +85,16 @@ final class ServiceProvider {
 					throw new LogicException( 'Invalid audit service configuration.' );
 				}
 				return new PermissionManager( $audit );
+			}
+		);
+		$container->set(
+			EventPublisher::class,
+			static function ( ContainerInterface $container ): EventPublisher {
+				$dispatcher = $container->get( EventDispatcherInterface::class );
+				if ( ! $dispatcher instanceof EventDispatcherInterface ) {
+					throw new LogicException( 'Invalid event publisher configuration.' );
+				}
+				return new EventPublisher( $dispatcher );
 			}
 		);
 		$container->set(
@@ -133,6 +146,13 @@ final class ServiceProvider {
 		);
 		$container->set( EventRegistry::class, static fn() => new EventRegistry() );
 		$container->set(
+			TaskSchedulerInterface::class,
+			static function (): DatabaseTaskScheduler {
+				global $wpdb;
+				return new DatabaseTaskScheduler( $wpdb );
+			}
+		);
+		$container->set(
 			IntranetService::class,
 			static function ( ContainerInterface $container ): IntranetService {
 				global $wpdb;
@@ -178,7 +198,11 @@ final class ServiceProvider {
 				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $storage instanceof FileStorageInterface || ! $audit instanceof AuditLogger || ! $documents instanceof DatabaseDocumentRepository ) {
 					throw new LogicException( 'Invalid document service configuration.' );
 				}
-				return new DocumentService( $documents, $storage, new Transaction( $wpdb ), new Access( $authorization ), $audit );
+				$events = $container->get( EventPublisher::class );
+				if ( ! $events instanceof EventPublisher ) {
+					throw new LogicException( 'Invalid document event configuration.' );
+				}
+				return new DocumentService( $documents, $storage, new Transaction( $wpdb ), new Access( $authorization ), $audit, $events );
 			}
 		);
 		$container->set(
@@ -215,10 +239,11 @@ final class ServiceProvider {
 				global $wpdb;
 				$authorization = $container->get( AuthorizationServiceInterface::class );
 				$audit         = $container->get( AuditLogger::class );
-				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+				$events        = $container->get( EventPublisher::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger || ! $events instanceof EventPublisher ) {
 					throw new LogicException( 'Invalid member service configuration.' );
 				}
-				return new PersonService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+				return new PersonService( new PersonRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $events );
 			}
 		);
 		$container->set(
@@ -227,10 +252,11 @@ final class ServiceProvider {
 				global $wpdb;
 				$authorization = $container->get( AuthorizationServiceInterface::class );
 				$audit         = $container->get( AuditLogger::class );
-				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+				$events        = $container->get( EventPublisher::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger || ! $events instanceof EventPublisher ) {
 					throw new LogicException( 'Invalid membership service configuration.' );
 				}
-				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+				return new MembershipService( new PersonRepository( $wpdb ), new MembershipRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, null, $events );
 			}
 		);
 		$container->set(
@@ -265,7 +291,8 @@ final class ServiceProvider {
 				global $wpdb;
 				$authorization = $container->get( AuthorizationServiceInterface::class );
 				$audit         = $container->get( AuditLogger::class );
-				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+				$events        = $container->get( EventPublisher::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger || ! $events instanceof EventPublisher ) {
 					throw new LogicException( 'Invalid payment service configuration.' );
 				}
 				// A payments manager may print the association's identity without holding the settings capability.
@@ -276,7 +303,7 @@ final class ServiceProvider {
 						'association.address' => $settings->get( 'global', 'association.address' ),
 					);
 				};
-				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new FinanceRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association );
+				return new PaymentService( new PaymentRepository( $wpdb ), new MembershipRepository( $wpdb ), new PersonRepository( $wpdb ), new FinanceRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit, $association, null, $events );
 			}
 		);
 		$container->set(
@@ -326,7 +353,7 @@ final class ServiceProvider {
 			ModuleRegistry::class,
 			static function ( ContainerInterface $container ): ModuleRegistry {
 				$registry = new ModuleRegistry();
-				$registry->discover( dirname( __DIR__, 2 ) . '/modules', '0.1.0' );
+				$registry->discover( dirname( __DIR__, 2 ) . '/modules', CoreApi::VERSION );
 				return $registry;
 			}
 		);

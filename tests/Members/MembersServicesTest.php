@@ -12,6 +12,9 @@ use AssoManager\Audit\AuditTestState;
 use AssoManager\Database\Migrations\CreateAuditLogs;
 use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateMembershipTables;
+use AssoManager\Events\EventDispatcherInterface;
+use AssoManager\Events\EventInterface;
+use AssoManager\Events\EventPublisher;
 use AssoManager\Finance\FinanceRepository;
 use AssoManager\Finance\FinanceService;
 use AssoManager\Members\Access;
@@ -41,6 +44,8 @@ final class MembersServicesTest extends TestCase {
 	private FinanceService $finance;
 	/** @var array<string, bool> */
 	private array $granted;
+	/** @var list<EventInterface> */
+	private array $events = array();
 
 	protected function setUp(): void {
 		$this->db      = database( 'asmtest_' . bin2hex( random_bytes( 6 ) ) . '_' );
@@ -62,9 +67,17 @@ final class MembersServicesTest extends TestCase {
 		$audit       = new AuditLogger( $this->db );
 		$transaction = new Transaction( $this->db );
 		$people      = new PersonRepository( $this->db );
-		$this->people      = new PersonService( $people, $transaction, $access, $audit );
-		$this->memberships = new MembershipService( $people, new MembershipRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15' );
-		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), new MembershipRepository( $this->db ), $people, new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso', 'association.address' => '1 rue X' ), static fn(): string => '2027-06-15' );
+		$events             = &$this->events;
+		$dispatcher         = $this->createMock( EventDispatcherInterface::class );
+		$dispatcher->method( 'dispatch' )->willReturnCallback(
+			static function ( EventInterface $event ) use ( &$events ): void {
+				$events[] = $event;
+			}
+		);
+		$publisher         = new EventPublisher( $dispatcher );
+		$this->people      = new PersonService( $people, $transaction, $access, $audit, $publisher );
+		$this->memberships = new MembershipService( $people, new MembershipRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15', $publisher );
+		$this->payments    = new PaymentService( new PaymentRepository( $this->db ), new MembershipRepository( $this->db ), $people, new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): array => array( 'association.name' => 'Asso', 'association.address' => '1 rue X' ), static fn(): string => '2027-06-15', $publisher );
 		$this->finance     = new FinanceService( new FinanceRepository( $this->db ), $transaction, $access, $audit, static fn(): string => '2027-06-15' );
 	}
 
@@ -262,6 +275,36 @@ final class MembersServicesTest extends TestCase {
 		self::assertSame( array( 2000, 'remboursee', 1 ), array( $summary['balance_cents'], $summary['status'], count( $summary['payments'] ) ) );
 		self::assertSame( 'en_attente_paiement', $this->memberships->get( $membership )['status'] );
 		$this->expectError( 'asm_not_found', 404, fn() => $this->payments->receipt( $payment ) );
+	}
+
+	public function test_business_events_are_emitted_and_verified_payments_are_idempotent(): void {
+		$this->people->create( array( 'first_name' => 'Ada', 'last_name' => 'Lovelace' ) );
+		[ , $membership ] = $this->request();
+		$accepted          = $this->memberships->decide( $membership, 'accept', 'decision-event-1' );
+		$due               = (int) $accepted['due']['id'];
+		self::assertSame(
+			array( 'member.created', 'member.created', 'membership.created', 'membership.approved' ),
+			array_map( static fn( EventInterface $event ): string => $event->getName(), $this->events )
+		);
+		self::assertSame( $this->events[1]->getCorrelationId(), $this->events[2]->getCorrelationId() );
+		$this->events      = array();
+
+		$this->granted['asm_manage_payments'] = false;
+		$this->expectError( 'rest_forbidden', 403, fn() => $this->payments->record( $due, array( 'amount_cents' => 2000, 'method' => 'cheque', 'payment_date' => '2027-01-10', 'operation_key' => 'manual-key-1' ) ) );
+		$payment = $this->payments->recordVerified( $due, 'helloasso', 'transaction-123', 2000, '2027-01-10', 'HA-123' );
+		self::assertSame( $payment, $this->payments->recordVerified( $due, 'helloasso', 'transaction-123', 2000, '2027-01-10', 'HA-123' ) );
+		$this->expectError( 'asm_operation_conflict', 409, fn() => $this->payments->recordVerified( $due, 'helloasso', 'transaction-123', 1999, '2027-01-10', 'HA-123' ) );
+		self::assertSame( 'en_ligne', $payment['method'] );
+		self::assertSame( 1, $this->rows( 'asm_payments' ) );
+		self::assertSame( array( 'payment.recorded', 'payment.confirmed' ), array_map( static fn( EventInterface $event ): string => $event->getName(), $this->events ) );
+		self::assertSame( $this->events[0]->getCorrelationId(), $this->events[1]->getCorrelationId() );
+
+		$this->db->update( $this->db->prefix . 'asm_memberships', array( 'end_date' => '2027-01-31' ), array( 'id' => $membership ) );
+		$this->events = array();
+		self::assertSame( 'expiree', $this->memberships->get( $membership )['status'] );
+		self::assertSame( 'expiree', $this->memberships->get( $membership )['status'] );
+		self::assertSame( array( 'membership.expired', 'membership.expired' ), array_map( static fn( EventInterface $event ): string => $event->getName(), $this->events ) );
+		self::assertSame( $this->events[0]->getId(), $this->events[1]->getId() );
 	}
 
 	public function test_finance_accounts_and_manual_movements_keep_balances_derived(): void {

@@ -25,4 +25,7 @@ interface TaskInterface {
 	public function attempt(): int;
 
 	public function maxAttempts(): int;
+
+	/** Extend the worker lease while a long-running handler is still active. */
+	public function heartbeat(): bool;
 }

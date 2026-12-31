@@ -8,11 +8,15 @@
 namespace AssoManager\Members;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Core\Contracts\VerifiedPaymentRecorderInterface;
+use AssoManager\Events\Event;
+use AssoManager\Events\EventPublisher;
 use AssoManager\Finance\FinanceRepository;
 
-final class PaymentService {
+final class PaymentService implements VerifiedPaymentRecorderInterface {
 	private const MAX_AMOUNT_CENTS = 100000000;
 	private const METHODS          = array( 'especes', 'cheque', 'virement' );
+	private const SYSTEM_METHOD    = 'en_ligne';
 
 	/** @var callable():string */
 	private $today;
@@ -41,7 +45,8 @@ final class PaymentService {
 		private Access $access,
 		private AuditLogger $audit,
 		callable $association,
-		?callable $today = null
+		?callable $today = null,
+		private ?EventPublisher $events = null
 	) {
 		$this->association = $association;
 		$this->today       = $today ?? static fn(): string => wp_date( 'Y-m-d' );
@@ -88,12 +93,55 @@ final class PaymentService {
 	 */
 	public function record( int $due_id, array $input ): array {
 		$this->access->require( 'asm_manage_payments' );
-		$data        = $this->normalizePayment( $input );
+		return $this->recordPayment( $due_id, $input, false, null );
+	}
+
+	/**
+	 * Record a payment confirmed by a trusted server-side provider integration.
+	 *
+	 * @param int         $due_id Due ID.
+	 * @param string      $provider Stable provider identifier.
+	 * @param string      $external_id Immutable provider payment ID.
+	 * @param int         $amount_cents Verified amount in cents.
+	 * @param string      $payment_date Verified payment date.
+	 * @param string|null $reference Optional provider reference.
+	 * @return array<string, mixed>
+	 */
+	public function recordVerified( int $due_id, string $provider, string $external_id, int $amount_cents, string $payment_date, ?string $reference = null ): array {
+		if ( 1 !== preg_match( '/^[a-z][a-z0-9._-]{0,63}$/D', $provider ) || '' === trim( $external_id ) || strlen( $external_id ) > 191 || 1 === preg_match( '/[\x00-\x1F\x7F]/', $external_id ) ) {
+			throw MembersException::invalid();
+		}
+		$operation_key = hash( 'sha256', $provider . ':' . $external_id );
+		return $this->recordPayment(
+			$due_id,
+			array(
+				'amount_cents'  => $amount_cents,
+				'method'        => self::SYSTEM_METHOD,
+				'payment_date'  => $payment_date,
+				'reference'     => $reference,
+				'operation_key' => $operation_key,
+			),
+			true,
+			$provider
+		);
+	}
+
+	/**
+	 * Perform the shared payment transaction without weakening manual authorization.
+	 *
+	 * @param array<mixed> $input Payment fields.
+	 * @param bool $system Whether a trusted server integration initiated the operation.
+	 * @param string|null $provider Provider for verified payments.
+	 * @return array<string, mixed>
+	 */
+	private function recordPayment( int $due_id, array $input, bool $system, ?string $provider ): array {
+		$data        = $this->normalizePayment( $input, $system );
 		$key         = $data['operation_key'];
 		$fingerprint = hash( 'sha256', json_encode( array( $due_id, $data['amount_cents'], $data['method'], $data['payment_date'], $data['reference'] ), JSON_THROW_ON_ERROR ) );
 		unset( $data['operation_key'] );
-		return $this->transaction->run(
-			function () use ( $due_id, $data, $key, $fingerprint ): array {
+		$created = false;
+		$payment = $this->transaction->run(
+			function () use ( $due_id, $data, $key, $fingerprint, &$created ): array {
 				$operation = $this->memberships->operation( $key, false );
 				if ( null !== $operation ) {
 					return $this->replay( $operation, 'payment', $fingerprint );
@@ -118,6 +166,7 @@ final class PaymentService {
 					throw MembersException::conflict( 'asm_overpayment' );
 				}
 				$id = $this->payments->insert( array( 'due_id' => $due_id ) + $data );
+				$created = true;
 				$movement_id = $this->finance->recordMembershipPayment( $id, $data['amount_cents'], $data['payment_date'], $data['reference'] );
 				if ( $data['amount_cents'] === $summary['balance_cents'] && MembershipStatus::AWAITING_PAYMENT === $membership['status'] ) {
 					$this->memberships->updateMembership( (int) $membership['id'], array( 'status' => MembershipStatus::afterSettlement( (string) $membership['start_date'], (string) $membership['end_date'], ( $this->today )() ) ) );
@@ -128,6 +177,21 @@ final class PaymentService {
 				return $this->presentPayment( (array) $this->payments->payment( $id ) );
 			}
 		);
+		if ( $created ) {
+			$event_data = array_filter(
+				array(
+					'due_id'       => $due_id,
+					'amount_cents' => $payment['amount_cents'],
+					'method'       => $payment['method'],
+					'provider'     => $provider,
+				),
+				static fn( mixed $value ): bool => null !== $value
+			);
+			$correlation_id = bin2hex( random_bytes( 16 ) );
+			$this->events?->publish( Event::create( 'payment.recorded', 'payment', (string) $payment['id'], $event_data, $correlation_id ) );
+			$this->events?->publish( Event::create( 'payment.confirmed', 'payment', (string) $payment['id'], $event_data, $correlation_id ) );
+		}
+		return $payment;
 	}
 
 	/**
@@ -143,8 +207,9 @@ final class PaymentService {
 			throw MembersException::invalid();
 		}
 		$fingerprint = hash( 'sha256', json_encode( array( $payment_id ), JSON_THROW_ON_ERROR ) );
-		return $this->transaction->run(
-			function () use ( $payment_id, $operation_key, $fingerprint ): array {
+		$refunded = false;
+		$result   = $this->transaction->run(
+			function () use ( $payment_id, $operation_key, $fingerprint, &$refunded ): array {
 				$operation = $this->memberships->operation( $operation_key, false );
 				if ( null !== $operation ) {
 					return $this->replay( $operation, 'refund', $fingerprint );
@@ -178,9 +243,14 @@ final class PaymentService {
 				$this->audit->record( 'payment.refund', $payment_id );
 				$this->audit->record( 'finance.transaction.create', $movement_id );
 				$this->memberships->recordOperation( $operation_key, 'refund', $fingerprint, $payment_id );
+				$refunded = true;
 				return $this->presentPayment( (array) $this->payments->payment( $payment_id ) );
 			}
 		);
+		if ( $refunded ) {
+			$this->events?->publish( Event::create( 'payment.refunded', 'payment', (string) $payment_id ) );
+		}
+		return $result;
 	}
 
 	/**
@@ -347,7 +417,7 @@ final class PaymentService {
 	 * @param array<mixed> $input Raw payload.
 	 * @return array{amount_cents:int, method:string, payment_date:string, reference:?string, operation_key:string}
 	 */
-	private function normalizePayment( array $input ): array {
+	private function normalizePayment( array $input, bool $system = false ): array {
 		if ( array() !== array_diff( array_keys( $input ), array( 'amount_cents', 'method', 'payment_date', 'reference', 'operation_key' ) ) ) {
 			throw MembersException::invalid();
 		}
@@ -356,7 +426,8 @@ final class PaymentService {
 		$date      = $input['payment_date'] ?? null;
 		$reference = $input['reference'] ?? null;
 		$key       = $input['operation_key'] ?? null;
-		if ( ! is_int( $amount ) || $amount < 1 || $amount > self::MAX_AMOUNT_CENTS || ! is_string( $method ) || ! in_array( $method, self::METHODS, true ) || ! Period::isDate( $date ) || ! is_string( $key ) || 1 !== preg_match( '/^[A-Za-z0-9._:-]{8,64}$/D', $key ) ) {
+		$valid_method = is_string( $method ) && ( in_array( $method, self::METHODS, true ) || ( $system && self::SYSTEM_METHOD === $method ) );
+		if ( ! is_int( $amount ) || $amount < 1 || $amount > self::MAX_AMOUNT_CENTS || ! $valid_method || ! Period::isDate( $date ) || ! is_string( $key ) || 1 !== preg_match( '/^[A-Za-z0-9._:-]{8,64}$/D', $key ) ) {
 			throw MembersException::invalid();
 		}
 		if ( null !== $reference ) {

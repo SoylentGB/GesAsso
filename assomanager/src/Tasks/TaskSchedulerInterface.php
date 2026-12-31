@@ -37,4 +37,7 @@ interface TaskSchedulerInterface {
 
 	/** Run one due task; intended to be called by the scheduler adapter. */
 	public function run( int $task_id ): void;
+
+	/** Requeue expired worker claims and restore overdue WP-Cron wakeups. */
+	public function recover(): void;
 }

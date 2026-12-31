@@ -8,6 +8,7 @@
 namespace AssoManager\Core;
 
 use AssoManager\Admin\AdminMenu;
+use AssoManager\Core\Contracts\CoreApiInterface;
 use AssoManager\Database\MigrationLockException;
 use AssoManager\Database\MigrationManager;
 use AssoManager\Documents\DatabaseDocumentRepository;
@@ -44,6 +45,8 @@ use AssoManager\Security\AuthorizationServiceInterface;
 use AssoManager\Security\PermissionManager;
 use AssoManager\Settings\SettingsCapabilities;
 use AssoManager\Settings\SettingsManager;
+use AssoManager\Tasks\DatabaseTaskScheduler;
+use AssoManager\Tasks\TaskSchedulerInterface;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -53,6 +56,16 @@ use Throwable;
  */
 final class Bootstrap {
 	private static bool $booted = false;
+	private static ?CoreApiInterface $api = null;
+
+	/**
+	 * Get the public API after Core has booted.
+	 *
+	 * @return CoreApiInterface|null Null until Core has completed boot.
+	 */
+	public static function api(): ?CoreApiInterface {
+		return self::$api;
+	}
 
 	/**
 	 * Start the Core.
@@ -134,8 +147,15 @@ final class Bootstrap {
 		}
 		add_action( 'rest_api_init', array( new MembersController( $people, $memberships, $authorization ), 'register' ) );
 		$payments = $container->get( PaymentService::class );
-		if ( ! $payments instanceof PaymentService ) {
+		$tasks    = $container->get( TaskSchedulerInterface::class );
+		if ( ! $payments instanceof PaymentService || ! $tasks instanceof TaskSchedulerInterface ) {
 			throw new LogicException( 'Invalid payment service configuration.' );
+		}
+		add_action( DatabaseTaskScheduler::CRON_HOOK, array( $tasks, 'run' ), 10, 1 );
+		add_action( DatabaseTaskScheduler::RECOVERY_HOOK, array( $tasks, 'recover' ) );
+		do_action( 'assomanager_register_tasks', $tasks );
+		if ( false === wp_next_scheduled( DatabaseTaskScheduler::RECOVERY_HOOK ) ) {
+			wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', DatabaseTaskScheduler::RECOVERY_HOOK );
 		}
 		add_action( 'rest_api_init', array( new PaymentsController( $payments, $authorization ), 'register' ) );
 		$portal = $container->get( PortalService::class );
@@ -174,6 +194,7 @@ final class Bootstrap {
 		if ( ! $events instanceof EventDispatcherInterface ) {
 			throw new LogicException( 'Invalid event dispatcher configuration.' );
 		}
+		self::$api = new CoreApi( $events, $payments, $tasks );
 		$events->dispatch( Event::create( 'core.initialized', 'core', 'assomanager' ) );
 	}
 

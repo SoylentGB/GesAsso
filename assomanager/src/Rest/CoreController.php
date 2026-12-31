@@ -7,6 +7,7 @@
 
 namespace AssoManager\Rest;
 
+use AssoManager\Core\CoreApi;
 use AssoManager\Core\ServiceProvider;
 use AssoManager\Modules\ModuleAdministration;
 use AssoManager\Security\AuthorizationServiceInterface;
@@ -100,7 +101,7 @@ final class CoreController {
 		if ( true !== ( $allowed = $this->adminPermission() ) ) {
 			return $allowed;
 		}
-		return array( 'version' => '0.1.0', 'schema_version' => ServiceProvider::SCHEMA_VERSION );
+		return array( 'version' => CoreApi::VERSION, 'schema_version' => ServiceProvider::SCHEMA_VERSION );
 	}
 
 	public function listModules( WP_REST_Request $request ): WP_REST_Response|WP_Error {

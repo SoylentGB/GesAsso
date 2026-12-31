@@ -7,6 +7,7 @@
 
 namespace AssoManager\Tasks;
 
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -20,7 +21,8 @@ final class Task implements TaskInterface {
 		private readonly array $task_payload,
 		private readonly DateTimeImmutable $run_at,
 		private readonly int $attempts,
-		private readonly int $max_attempts
+		private readonly int $max_attempts,
+		private readonly Closure $renew_lease
 	) {
 	}
 
@@ -46,5 +48,9 @@ final class Task implements TaskInterface {
 
 	public function maxAttempts(): int {
 		return $this->max_attempts;
+	}
+
+	public function heartbeat(): bool {
+		return ( $this->renew_lease )();
 	}
 }

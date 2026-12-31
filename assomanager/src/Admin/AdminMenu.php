@@ -33,6 +33,8 @@ final class AdminMenu {
 			'assomanager-status'      => __( 'État du système', 'assomanager' ),
 			'assomanager-events'      => __( 'Événements', 'assomanager' ),
 			'assomanager-documents'   => __( 'Documents', 'assomanager' ),
+			'assomanager-intranet'    => __( 'Intranet', 'assomanager' ),
+			'assomanager-communication' => __( 'Communication', 'assomanager' ),
 		);
 	}
 
@@ -45,7 +47,7 @@ final class AdminMenu {
 	public function addMenu(): void {
 		$hooks = array();
 		foreach ( self::pages() as $slug => $title ) {
-			if ( in_array( $slug, array( 'assomanager-events', 'assomanager-documents' ), true ) ) {
+			if ( in_array( $slug, array( 'assomanager-events', 'assomanager-documents', 'assomanager-intranet', 'assomanager-communication' ), true ) ) {
 				continue;
 			}
 			if ( self::PARENT === $slug ) {
@@ -55,6 +57,8 @@ final class AdminMenu {
 		}
 		$hooks[] = add_menu_page( self::pages()['assomanager-events'], self::pages()['assomanager-events'], 'asm_manage_events', 'assomanager-events', array( $this, 'render' ), 'dashicons-calendar-alt', 59 );
 		$hooks[] = add_menu_page( self::pages()['assomanager-documents'], self::pages()['assomanager-documents'], 'asm_manage_documents', 'assomanager-documents', array( $this, 'render' ), 'dashicons-media-document', 60 );
+		$hooks[] = add_menu_page( self::pages()['assomanager-intranet'], self::pages()['assomanager-intranet'], 'asm_manage_intranet', 'assomanager-intranet', array( $this, 'render' ), 'dashicons-networking', 61 );
+		$hooks[] = add_menu_page( self::pages()['assomanager-communication'], self::pages()['assomanager-communication'], 'asm_manage_communication', 'assomanager-communication', array( $this, 'render' ), 'dashicons-megaphone', 62 );
 		foreach ( array_filter( $hooks ) as $hook ) {
 			add_action( 'load-' . $hook, array( $this, 'prepare' ) );
 		}
@@ -88,6 +92,8 @@ final class AdminMenu {
 		$capability = match ( $page ) {
 			'assomanager-events' => 'asm_manage_events',
 			'assomanager-documents' => 'asm_manage_documents',
+			'assomanager-intranet' => 'asm_manage_intranet',
+			'assomanager-communication' => 'asm_manage_communication',
 			default => self::CAPABILITY,
 		};
 		if ( ! current_user_can( $capability ) ) {

@@ -19,6 +19,7 @@ use AssoManager\Events\EventRegistry;
 use AssoManager\Events\EventService;
 use AssoManager\Files\FileAccessService;
 use AssoManager\Finance\FinanceService;
+use AssoManager\Intranet\IntranetService;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\MembershipService;
 use AssoManager\Members\PortalService;
@@ -31,6 +32,7 @@ use AssoManager\Modules\ModuleRegistry;
 use AssoManager\Rest\CoreController;
 use AssoManager\Rest\FileController;
 use AssoManager\Rest\FinanceController;
+use AssoManager\Rest\IntranetController;
 use AssoManager\Rest\EventsController;
 use AssoManager\Rest\DocumentsController;
 use AssoManager\Rest\MembersController;
@@ -159,6 +161,11 @@ final class Bootstrap {
 		}
 		add_action( 'rest_api_init', array( new EventsController( $event_service ), 'register' ) );
 		add_action( 'rest_api_init', array( new DocumentsController( $document_service ), 'register' ) );
+		$intranet = $container->get( IntranetService::class );
+		if ( ! $intranet instanceof IntranetService ) {
+			throw new LogicException( 'Invalid intranet service configuration.' );
+		}
+		add_action( 'rest_api_init', array( new IntranetController( $intranet ), 'register' ) );
 		if ( is_admin() ) {
 			( new AdminMenu( dirname( __DIR__, 2 ) . '/assomanager.php' ) )->register();
 		}

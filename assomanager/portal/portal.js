@@ -29,6 +29,13 @@
 			en_retard: __('En retard', 'assomanager'),
 			remboursee: __('Remboursée', 'assomanager'),
 		};
+		const TASK_STATUS = {
+			a_faire: __('À faire', 'assomanager'),
+			en_cours: __('En cours', 'assomanager'),
+			en_attente: __('En attente', 'assomanager'),
+			terminee: __('Terminée', 'assomanager'),
+			annulee: __('Annulée', 'assomanager'),
+		};
 		const label = (status) => STATUS[status] || status;
 		const money = (cents) =>
 			(cents / 100).toFixed(2).replace('.', ',') + ' €';
@@ -342,6 +349,43 @@
 			);
 		}
 
+		function renderIntranet(spaces, tasks, announcements) {
+			const s = section(__('Intranet et annonces', 'assomanager'));
+			s.appendChild(
+				list(
+					announcements,
+					(item) => {
+						const article = el('li');
+						article.appendChild(el('h3', item.title));
+						article.appendChild(el('p', item.content));
+						return article;
+					},
+					__('Aucune annonce.', 'assomanager')
+				)
+			);
+			spaces.forEach((space) => {
+				const area = s.appendChild(el('section'));
+				area.appendChild(el('h3', space.name));
+				if (space.description) {
+					area.appendChild(el('p', space.description));
+				}
+				area.appendChild(
+					list(
+						tasks[space.id] || [],
+						(task) =>
+							el(
+								'li',
+								task.title +
+									' — ' +
+									(TASK_STATUS[task.status] || task.status) +
+									(task.due_date ? ' — ' + task.due_date : '')
+							),
+						__('Aucune tâche.', 'assomanager')
+					)
+				);
+			});
+		}
+
 		function renderRenewal(types) {
 			const s = section(__('Renouveler mon adhésion', 'assomanager'));
 			if (!types.length) {
@@ -404,7 +448,11 @@
 			let totalPages;
 			do {
 				const response = await apiFetch({
-					path: path + '?per_page=50&page=' + page,
+					path:
+						path +
+						(path.includes('?') ? '&' : '?') +
+						'per_page=50&page=' +
+						page,
 					parse: false,
 				});
 				items.push(...(await response.json()));
@@ -444,10 +492,33 @@
 				allPages('/me/dues'),
 				apiFetch({ path: '/public/membership-types' }),
 			]);
+			const optionalMemberContent = async (path) => {
+				try {
+					return await allPages(path);
+				} catch (error) {
+					if (error && error.code === 'rest_forbidden') {
+						return [];
+					}
+					throw error;
+				}
+			};
+			const [spaces, announcements] = await Promise.all([
+				optionalMemberContent('/intranet/spaces'),
+				optionalMemberContent('/announcements'),
+			]);
+			const tasks = {};
+			await Promise.all(
+				spaces.map(async (space) => {
+					tasks[space.id] = await allPages(
+						'/intranet/tasks?space_id=' + space.id
+					);
+				})
+			);
 			notify('');
 			renderProfile(profile);
 			renderMemberships(memberships);
 			renderDues(dues);
+			renderIntranet(spaces, tasks, announcements);
 			renderRenewal(types);
 		}
 

@@ -24,6 +24,8 @@ final class PermissionManager {
 		'asm_manage_accounting',
 		'asm_manage_events',
 		'asm_manage_documents',
+		'asm_manage_intranet',
+		'asm_manage_communication',
 	);
 
 	/** @param AuditLogger|null $audit Audit journal when composed by Core. */

@@ -109,9 +109,10 @@ export default function EventsManager() {
 
 	const showParticipants = async (eventId) => {
 		try {
+			const attendees = await getEventParticipants(eventId);
 			setParticipants((current) => ({
 				...current,
-				[eventId]: await getEventParticipants(eventId),
+				[eventId]: attendees,
 			}));
 		} catch (caught) {
 			setFailure(caught);

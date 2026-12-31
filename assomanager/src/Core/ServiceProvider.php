@@ -16,6 +16,7 @@ use AssoManager\Database\Migrations\CreateCoreTables;
 use AssoManager\Database\Migrations\CreateEventConsumptions;
 use AssoManager\Database\Migrations\CreateEventsAndDocuments;
 use AssoManager\Database\Migrations\CreateFinanceTables;
+use AssoManager\Database\Migrations\CreateIntranetAndCommunication;
 use AssoManager\Database\Migrations\CreateMembershipTables;
 use AssoManager\Database\Migrations\CreateMembershipTypes;
 use AssoManager\Events\DatabaseEventConsumptionStore;
@@ -32,6 +33,8 @@ use AssoManager\Files\FileStorageInterface;
 use AssoManager\Files\PrivateFileStorage;
 use AssoManager\Finance\FinanceRepository;
 use AssoManager\Finance\FinanceService;
+use AssoManager\Intranet\DatabaseIntranetRepository;
+use AssoManager\Intranet\IntranetService;
 use AssoManager\Members\Access;
 use AssoManager\Members\AccountLinkService;
 use AssoManager\Members\PortalService;
@@ -61,7 +64,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010007_CreateEventsAndDocuments';
+	public const SCHEMA_VERSION = '202701010008_CreateIntranetAndCommunication';
 
 	/**
 	 * Register Core service factories.
@@ -128,6 +131,18 @@ final class ServiceProvider {
 			}
 		);
 		$container->set( EventRegistry::class, static fn() => new EventRegistry() );
+		$container->set(
+			IntranetService::class,
+			static function ( ContainerInterface $container ): IntranetService {
+				global $wpdb;
+				$authorization = $container->get( AuthorizationServiceInterface::class );
+				$audit = $container->get( AuditLogger::class );
+				if ( ! $authorization instanceof AuthorizationServiceInterface || ! $audit instanceof AuditLogger ) {
+					throw new LogicException( 'Invalid intranet service configuration.' );
+				}
+				return new IntranetService( new DatabaseIntranetRepository( $wpdb ), new Transaction( $wpdb ), new Access( $authorization ), $audit );
+			}
+		);
 		$container->set(
 			EventService::class,
 			static function ( ContainerInterface $container ): EventService {
@@ -300,6 +315,7 @@ final class ServiceProvider {
 						'202701010005_CreateMembershipTables'  => new CreateMembershipTables( $wpdb ),
 						'202701010006_CreateFinanceTables'     => new CreateFinanceTables( $wpdb ),
 						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
+						'202701010008_CreateIntranetAndCommunication' => new CreateIntranetAndCommunication( $wpdb ),
 					)
 				);
 			}

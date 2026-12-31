@@ -456,6 +456,30 @@ capacité ou des destinataires explicites/propriétaire lié ; un accès refusé
 répond comme une ressource absente. La récurrence, billetterie, paiements,
 présences, versions, commentaires, validation et archivage ne sont pas inclus.
 
+### API publique du Core
+
+Après le démarrage du Core, `assomanager_core_api()` retourne
+`AssoManager\Core\Contracts\CoreApiInterface` ; avant le démarrage, elle retourne
+`null`. `version()` retourne la version publique de compatibilité, distincte de
+`schema_version`. L'API expose les contrats `events()`, `payments()` et `tasks()`
+sans demander aux extensions de construire ou résoudre les classes internes du
+Core. Elle ne dépend pas de Premium.
+
+`payments()->recordVerified()` est réservé au code serveur de confiance qui a
+déjà vérifié l'état, le montant et la cotisation auprès de l'API du prestataire.
+Ce n'est pas une route REST ni un mécanisme de vérification des webhooks. Le
+paiement est idempotent par couple prestataire/identifiant externe ; les paiements
+manuels conservent leur autorisation `asm_manage_payments` et leurs modes habituels.
+
+`tasks()` permet `dispatch()`, `schedule()`, `cancel()` et l'inscription d'un
+`TaskHandlerInterface`. Les handlers peuvent être inscrits avec
+`assomanager_register_tasks`, après les migrations. Les tâches sont persistées dans `asm_jobs`; WP-Cron ne
+fait que les réveiller. Les tâches utilisent une clé idempotente facultative,
+trois tentatives au plus, un bail de 15 minutes renouvelable par `heartbeat()`,
+un délai de reprise borné et une récupération horaire des verrous expirés.
+Les handlers de longue durée doivent renouveler leur bail. L'heure d'exécution
+n'est pas garantie par WP-Cron.
+
 ### Événements internes
 
 Le service `AssoManager\Events\EventDispatcherInterface`, enregistré dans le
@@ -481,10 +505,23 @@ peuvent y inscrire leurs consommateurs avant `core.initialized`.
 | `module.activated` | `module` / identifiant du module | Dictionnaire vide ; après changement effectif de l'état persistant |
 | `module.deactivated` | `module` / identifiant du module | Dictionnaire vide ; après changement effectif de l'état persistant |
 
-Les événements métier `member.*`, `membership.*`, `payment.*` et `document.created`
-de la spécification seront émis par leurs modules respectifs, avec des contrats
-documentés et versionnés. Une évolution incompatible exige une nouvelle version.
-Transmettre la corrélation de l'opération aux événements liés.
+Les événements métier v1 sont émis après validation de leurs écritures :
+
+| Événement | Ressource | Données |
+|---|---|---|
+| `member.created` | `member` / identifiant stable | Dictionnaire vide |
+| `member.updated` | `member` / identifiant stable | Dictionnaire vide |
+| `membership.created` | `membership` / identifiant stable | Dictionnaire vide |
+| `membership.approved` | `membership` / identifiant stable | Dictionnaire vide |
+| `membership.cancelled` | `membership` / identifiant stable | Dictionnaire vide |
+| `membership.expired` | `membership` / identifiant stable | `end_date` ; occurrence stable publiée à la première lecture après échéance |
+| `payment.recorded` | `payment` / identifiant stable | `due_id`, `amount_cents`, `method`, `provider` pour un paiement système |
+| `payment.confirmed` | `payment` / identifiant stable | Même contrat que `payment.recorded` |
+| `payment.refunded` | `payment` / identifiant stable | Dictionnaire vide |
+| `document.created` | `document` / identifiant stable | Dictionnaire vide |
+
+Une évolution incompatible exige une nouvelle version. Les événements ne copient
+pas de données personnelles ou l'identifiant externe d'un paiement.
 
 Les reçus `asm_event_consumptions` mémorisent uniquement une clé opaque du couple
 consommateur/événement et la date UTC de succès, jamais le contenu de l'événement.
@@ -504,6 +541,9 @@ métier idempotents : un arrêt après un effet mais avant le reçu peut le rejo
 Publier **après validation de la transaction métier** ; le dispatcher n'annule pas
 un état déjà enregistré lorsqu'un consommateur échoue. Une outbox transactionnelle
 reste nécessaire pour fiabiliser les flux financiers critiques.
+Les producteurs métier isolent les erreurs de livraison du résultat métier et
+déclenchent `assomanager_event_dispatch_failed` avec l'enveloppe originale et les
+erreurs par consommateur ; un superviseur peut redélivrer la même enveloppe.
 Les reçus sont conservés à la désactivation ; leur purge autoriserait une nouvelle
 exécution et exige donc une politique de maintenance explicite.
 

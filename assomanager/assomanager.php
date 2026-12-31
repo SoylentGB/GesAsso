@@ -104,6 +104,15 @@ if ( assomanager_prerequisite_error() ) {
 
 require_once __DIR__ . '/vendor/autoload.php';
 
+/**
+ * Get the stable AssoManager Core integration API.
+ *
+ * @return \AssoManager\Core\Contracts\CoreApiInterface|null Null until Core has booted.
+ */
+function assomanager_core_api(): ?\AssoManager\Core\Contracts\CoreApiInterface {
+	return \AssoManager\Core\Bootstrap::api();
+}
+
 add_action( 'plugins_loaded', array( 'AssoManager\Core\Bootstrap', 'boot' ) );
 
 ( new \AssoManager\Portal\PortalPage( __FILE__ ) )->hook();

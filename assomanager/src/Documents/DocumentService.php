@@ -8,6 +8,8 @@
 namespace AssoManager\Documents;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Events\Event;
+use AssoManager\Events\EventPublisher;
 use AssoManager\Files\FileStorageInterface;
 use AssoManager\Members\Access;
 use AssoManager\Members\MembersException;
@@ -22,7 +24,8 @@ final class DocumentService {
 		private FileStorageInterface $storage,
 		private Transaction $transaction,
 		private Access $access,
-		private AuditLogger $audit
+		private AuditLogger $audit,
+		private ?EventPublisher $events = null
 	) {
 	}
 
@@ -80,7 +83,7 @@ final class DocumentService {
 			$data['author_user_id'] = $this->access->user();
 			$access_users = $data['access_user_ids'];
 			unset( $data['access_user_ids'] );
-			return $this->transaction->run(
+			$document = $this->transaction->run(
 				function () use ( $data, $access_users ): array {
 					$id = $this->documents->insert( $data, $access_users );
 					$this->audit->record( 'document.create', $id );
@@ -95,6 +98,8 @@ final class DocumentService {
 			}
 			throw $error;
 		}
+		$this->events?->publish( Event::create( 'document.created', 'document', (string) $document['id'] ) );
+		return $document;
 	}
 
 	public function deactivate( int $id ): void {

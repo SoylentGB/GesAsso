@@ -8,6 +8,8 @@
 namespace AssoManager\Members;
 
 use AssoManager\Audit\AuditLogger;
+use AssoManager\Events\Event;
+use AssoManager\Events\EventPublisher;
 
 final class PersonService {
 	/**
@@ -22,7 +24,8 @@ final class PersonService {
 		private PersonRepository $people,
 		private Transaction $transaction,
 		private Access $access,
-		private AuditLogger $audit
+		private AuditLogger $audit,
+		private ?EventPublisher $events = null
 	) {
 	}
 
@@ -35,13 +38,15 @@ final class PersonService {
 	public function create( array $input ): array {
 		$this->access->require( 'asm_create_members' );
 		$data = PersonData::normalize( $input );
-		return $this->transaction->run(
+		$person = $this->transaction->run(
 			function () use ( $data ): array {
 				$id = $this->people->insert( $data );
 				$this->audit->record( 'person.create', $id );
 				return $this->get( $id, false );
 			}
 		);
+		$this->events?->publish( Event::create( 'member.created', 'member', (string) $person['id'] ) );
+		return $person;
 	}
 
 	/**
@@ -57,7 +62,7 @@ final class PersonService {
 		if ( array() === $data ) {
 			throw MembersException::invalid();
 		}
-		return $this->transaction->run(
+		$person = $this->transaction->run(
 			function () use ( $id, $data ): array {
 				if ( null === $this->people->find( $id, true ) ) {
 					throw MembersException::notFound();
@@ -70,6 +75,8 @@ final class PersonService {
 				return $this->get( $id, false );
 			}
 		);
+		$this->events?->publish( Event::create( 'member.updated', 'member', (string) $id ) );
+		return $person;
 	}
 
 	/**
@@ -131,8 +138,9 @@ final class PersonService {
 	public function import( string $csv, bool $confirm ): array {
 		$this->access->require( 'asm_create_members' );
 		$parsed = PeopleCsv::parse( $csv );
-		return $this->transaction->run(
-			function () use ( $parsed, $confirm ): array {
+		$created_ids = array();
+		$result      = $this->transaction->run(
+			function () use ( $parsed, $confirm, &$created_ids ): array {
 				$numbers = array();
 				$emails  = array();
 				$report  = array();
@@ -156,7 +164,7 @@ final class PersonService {
 						$emails[ $email ] = true;
 					}
 					if ( $confirm ) {
-						$this->people->insert( $row['data'] );
+						$created_ids[] = $this->people->insert( $row['data'] );
 					}
 					++$created;
 					$report[] = array( 'line' => $row['line'], 'status' => $confirm ? 'created' : 'valid', 'reason' => null );
@@ -172,6 +180,10 @@ final class PersonService {
 				);
 			}
 		);
+		foreach ( $created_ids as $id ) {
+			$this->events?->publish( Event::create( 'member.created', 'member', (string) $id ) );
+		}
+		return $result;
 	}
 
 	/**

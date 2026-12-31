@@ -15,6 +15,7 @@ import {
 import Setup from './pages/Setup';
 import EventsManager from './pages/EventsManager';
 import DocumentsManager from './pages/DocumentsManager';
+import IntranetManager from './pages/IntranetManager';
 
 export const SETUP_URL = 'admin.php?page=assomanager-setup';
 
@@ -125,6 +126,8 @@ const PAGES = {
 	'assomanager-status': Status,
 	'assomanager-events': EventsManager,
 	'assomanager-documents': DocumentsManager,
+	'assomanager-intranet': IntranetManager,
+	'assomanager-communication': IntranetManager,
 };
 
 export default function App({ page }) {

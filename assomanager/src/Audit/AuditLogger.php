@@ -49,6 +49,13 @@ final class AuditLogger {
 		'event.registration_cancel' => array( 'event', 'registration_cancel' ),
 		'document.create'           => array( 'document', 'create' ),
 		'document.deactivate'       => array( 'document', 'deactivate' ),
+		'intranet.space.create'     => array( 'intranet_space', 'create' ),
+		'intranet.space.update'     => array( 'intranet_space', 'update' ),
+		'intranet.space.archive'    => array( 'intranet_space', 'archive' ),
+		'intranet.task.create'      => array( 'task', 'create' ),
+		'intranet.task.update'      => array( 'task', 'update' ),
+		'communication.announcement.create' => array( 'announcement', 'create' ),
+		'communication.announcement.update' => array( 'announcement', 'update' ),
 	);
 
 	/** @param wpdb $db WordPress database connection. */

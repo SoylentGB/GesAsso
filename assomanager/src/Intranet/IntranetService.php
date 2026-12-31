@@ -56,7 +56,7 @@ final class IntranetService {
 		$data = array();
 		foreach ( array( 'name', 'description' ) as $field ) {
 			if ( array_key_exists( $field, $input ) ) {
-				$data[ $field ] = $this->text( $input[ $field ], 'name' === $field ? 191 : 10000 );
+				$data[ $field ] = $this->text( $input[ $field ], 'name' === $field ? 191 : 10000, 'name' !== $field );
 				if ( 'name' === $field && '' === $data[ $field ] ) {
 					throw MembersException::invalid();
 				}
@@ -86,8 +86,12 @@ final class IntranetService {
 	public function archiveSpace( int $id ): array {
 		$user = $this->manager( 'asm_manage_intranet' );
 		$this->spaceForUser( $id, $user );
-		$this->repository->updateSpace( $id, array( 'status' => 'archive' ) );
-		$this->audit->record( 'intranet.space.archive', $id );
+		$this->transaction->run(
+			function () use ( $id ): void {
+				$this->repository->updateSpace( $id, array( 'status' => 'archive' ) );
+				$this->audit->record( 'intranet.space.archive', $id );
+			}
+		);
 		return array( 'id' => $id, 'status' => 'archive' );
 	}
 
@@ -127,7 +131,11 @@ final class IntranetService {
 	public function updateTask( int $id, array $input ): array {
 		$user = $this->manager( 'asm_manage_intranet' );
 		$current = $this->taskForUser( $id, $user );
-		$data = $this->taskInput( array_replace( $current, $input ), (int) $current['space_id'], false );
+		$allowed = array_intersect_key( $input, array_flip( array( 'title', 'description', 'responsible_user_id', 'due_date', 'priority', 'status' ) ) );
+		if ( array() === $allowed && ! array_key_exists( 'participants', $input ) ) {
+			throw MembersException::invalid();
+		}
+		$data = $this->taskInput( array_replace( $current, $allowed ), (int) $current['space_id'], false );
 		$participants = array_key_exists( 'participants', $input ) ? $this->memberUsers( $input['participants'] ) : $current['participants'];
 		$this->validateSpaceUsers( (int) $current['space_id'], $participants );
 		if ( null !== $data['responsible_user_id'] ) {
@@ -164,6 +172,9 @@ final class IntranetService {
 	public function createAnnouncement( array $input ): array {
 		$user = $this->manager( 'asm_manage_communication' );
 		$data = $this->announcementInput( $input, true );
+		if ( 'publiee' === $data['status'] ) {
+			$data['published_at'] = gmdate( 'Y-m-d H:i:s' );
+		}
 		if ( null !== $data['space_id'] ) {
 			$this->spaceForUser( $data['space_id'], $user );
 		}
@@ -183,7 +194,11 @@ final class IntranetService {
 		if ( null === $current ) {
 			throw MembersException::notFound();
 		}
-		$data = $this->announcementInput( array_replace( $current, $input ), false );
+		$allowed = array_intersect_key( $input, array_flip( array( 'title', 'content', 'status', 'space_id' ) ) );
+		if ( array() === $allowed ) {
+			throw MembersException::invalid();
+		}
+		$data = $this->announcementInput( array_replace( $current, $allowed ), false );
 		if ( null !== $data['space_id'] ) {
 			$this->spaceForUser( $data['space_id'], $user );
 		}
@@ -241,7 +256,7 @@ final class IntranetService {
 
 	/** @param array<mixed> $input @return array<string,mixed> */
 	private function spaceInput( array $input ): array {
-		$name = $this->text( $input['name'] ?? null, 191 );
+		$name = $this->text( $input['name'] ?? null, 191, false );
 		if ( '' === $name ) {
 			throw MembersException::invalid();
 		}
@@ -250,7 +265,7 @@ final class IntranetService {
 
 	/** @param array<mixed> $input @return array<string,mixed> */
 	private function taskInput( array $input, int $space_id, bool $create ): array {
-		$title = $this->text( $input['title'] ?? null, 191 );
+		$title = $this->text( $input['title'] ?? null, 191, false );
 		$description = $this->text( $input['description'] ?? '', 10000 );
 		$priority = $input['priority'] ?? 'normal';
 		$status = $input['status'] ?? 'a_faire';
@@ -275,7 +290,7 @@ final class IntranetService {
 
 	/** @param array<mixed> $input @return array<string,mixed> */
 	private function announcementInput( array $input, bool $create ): array {
-		$title = $this->text( $input['title'] ?? null, 191 );
+		$title = $this->text( $input['title'] ?? null, 191, false );
 		$content = $this->text( $input['content'] ?? null, 10000 );
 		$status = $input['status'] ?? 'brouillon';
 		$space_id = $input['space_id'] ?? null;
@@ -312,11 +327,11 @@ final class IntranetService {
 		}
 	}
 
-	private function text( mixed $value, int $max_length ): string {
+	private function text( mixed $value, int $max_length, bool $multiline = true ): string {
 		if ( ! is_string( $value ) || strlen( $value ) > $max_length ) {
 			throw MembersException::invalid();
 		}
-		return trim( sanitize_textarea_field( $value ) );
+		return trim( $multiline ? sanitize_textarea_field( $value ) : sanitize_text_field( $value ) );
 	}
 
 	private function pagination( int $page, int $per_page ): void {

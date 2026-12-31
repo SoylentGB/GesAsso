@@ -23,6 +23,7 @@ final class DatabaseIntranetRepository {
 
 	/** Resolve a current member through the account link and effective membership dates. */
 	public function currentPersonId( int $user_id ): ?int {
+		$today = ( $this->today )();
 		$id = $this->db->get_var(
 			$this->db->prepare(
 				"SELECT p.id
@@ -36,8 +37,8 @@ final class DatabaseIntranetRepository {
 				$this->t( 'asm_people' ),
 				$this->t( 'asm_memberships' ),
 				$user_id,
-				( $this->today )(),
-				( $this->today )()
+				$today,
+				$today
 			)
 		);
 		$this->check();
@@ -241,33 +242,40 @@ final class DatabaseIntranetRepository {
 			return true;
 		}
 		return 'publiee' === $announcement['status']
-			&& ( null === $announcement['space_id'] || $this->canAccessSpace( (int) $announcement['space_id'], $user_id ) );
+			&& ( null === $announcement['space_id'] || ( 'active' === ( $this->space( (int) $announcement['space_id'] )['status'] ?? null ) && $this->canAccessSpace( (int) $announcement['space_id'], $user_id ) ) );
 	}
 
 	/** @return array{items:list<array<string,mixed>>,total:int} */
 	public function announcements( int $user_id, bool $manager, int $page, int $per_page ): array {
 		$visibility = $manager
 			? '1=1'
-			: "(a.status = 'publiee' AND (a.space_id IS NULL OR sa.user_id = %d))";
-		$args = array( $this->t( 'asm_announcements' ), $this->t( 'asm_space_access' ) );
+			: "(a.status = 'publiee' AND (a.space_id IS NULL OR (s.status = 'active' AND sa.user_id = %d)))";
+		$args = array( $this->t( 'asm_announcements' ), $this->t( 'asm_space_access' ), $this->t( 'asm_spaces' ) );
 		if ( ! $manager ) {
 			$args[] = $user_id;
 		}
 		$total = (int) $this->db->get_var(
 			$this->db->prepare(
-				"SELECT COUNT(DISTINCT a.id) FROM %i a LEFT JOIN %i sa ON sa.space_id = a.space_id AND sa.user_id = %d WHERE {$visibility}",
-				array_merge( array_slice( $args, 0, 2 ), array( $user_id ), array_slice( $args, 2 ) )
+				"SELECT COUNT(DISTINCT a.id) FROM %i a LEFT JOIN %i sa ON sa.space_id = a.space_id AND sa.user_id = %d LEFT JOIN %i s ON s.id = a.space_id WHERE {$visibility}",
+				array_merge( array_slice( $args, 0, 2 ), array( $user_id, $args[2] ), array_slice( $args, 3 ) )
 			)
 		);
 		$rows = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT DISTINCT a.* FROM %i a LEFT JOIN %i sa ON sa.space_id = a.space_id AND sa.user_id = %d WHERE {$visibility} ORDER BY a.created_at DESC, a.id DESC LIMIT %d OFFSET %d",
-				array_merge( array_slice( $args, 0, 2 ), array( $user_id ), array_slice( $args, 2 ), array( $per_page, ( $page - 1 ) * $per_page ) )
+				"SELECT DISTINCT a.* FROM %i a LEFT JOIN %i sa ON sa.space_id = a.space_id AND sa.user_id = %d LEFT JOIN %i s ON s.id = a.space_id WHERE {$visibility} ORDER BY a.created_at DESC, a.id DESC LIMIT %d OFFSET %d",
+				array_merge( array_slice( $args, 0, 2 ), array( $user_id, $args[2] ), array_slice( $args, 3 ), array( $per_page, ( $page - 1 ) * $per_page ) )
 			),
 			ARRAY_A
 		);
 		$this->check();
-		return array( 'items' => is_array( $rows ) ? $rows : array(), 'total' => $total );
+		$rows = is_array( $rows ) ? $rows : array();
+		foreach ( $rows as &$row ) {
+			$row['id'] = (int) $row['id'];
+			$row['space_id'] = null === $row['space_id'] ? null : (int) $row['space_id'];
+			$row['created_by'] = (int) $row['created_by'];
+		}
+		unset( $row );
+		return array( 'items' => $rows, 'total' => $total );
 	}
 
 	public function updateAnnouncement( int $id, array $data ): void {

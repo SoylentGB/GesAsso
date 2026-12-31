@@ -20,7 +20,7 @@ Dérivé du [cahier des charges V2](cahier-des-charges-v2.md) (§22-25, 27) et d
 | 4 | Trésorerie et budgets | À faire |
 | 5 | Comptabilité simplifiée puis complète | À faire |
 | 6 | Événements et documents | À faire |
-| 7 | Intranet et communication | À faire |
+| 7 | Intranet et communication | En cours |
 | 8 | Gouvernance et bénévolat | À faire |
 | 9 | Premium et licences | À faire |
 | 10 | Stabilisation et production | À faire |
@@ -283,6 +283,10 @@ Un administrateur associatif doté de `asm_manage_settings` propose une liaison 
 #### Vérification
 
 Les tests d'acceptation couvrent création et calendrier, visibilité publique/privée, inscription et annulation, doublons et dernière place concurrente, réduction de capacité, séparation des droits sur événements et documents, dépôt invalide, nettoyage après erreur, téléchargement autorisé ou refusé, absence d'URL publique, désactivation sans perte de données et audit. Vérifier également l'isolation des données personnelles et l'absence de régression du stockage privé et du portail existants. La date de conservation reste une métadonnée indicative : aucune suppression automatique ou règle juridique n'est déduite.
+
+### 6.2. Spécification — ASM-04 et ASM-09
+
+Voir [la spécification fonctionnelle ASM-04 / ASM-09](specification-asm-04-intranet-asm-09-communication.md). La première livraison FREE couvre les espaces privés aux adhérents actuels, les tâches et les annonces internes ; elle n'envoie pas de communications externes.
 
 ## 7. Organisation du dépôt
 

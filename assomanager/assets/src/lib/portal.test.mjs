@@ -94,6 +94,33 @@ test('portal retrieves all history pages and displays an owned receipt as text',
 		if (path === '/public/membership-types') {
 			return [];
 		}
+		if (path.startsWith('/intranet/spaces')) {
+			return {
+				headers: { get: () => '1' },
+				json: async () => [{ id: 5, name: 'Bureau', description: '' }],
+			};
+		}
+		if (path.startsWith('/intranet/tasks')) {
+			return {
+				headers: { get: () => '1' },
+				json: async () => [
+					{
+						id: 8,
+						title: 'Préparer',
+						status: 'a_faire',
+						due_date: null,
+					},
+				],
+			};
+		}
+		if (path.startsWith('/announcements')) {
+			return {
+				headers: { get: () => '1' },
+				json: async () => [
+					{ id: 9, title: 'Bienvenue', content: 'Réunion mardi' },
+				],
+			};
+		}
 		if (path.startsWith('/me/memberships')) {
 			const page = path.endsWith('page=1') ? 1 : 2;
 			return {
@@ -151,6 +178,14 @@ test('portal retrieves all history pages and displays an owned receipt as text',
 	);
 	assert.ok(
 		descendants(root).some((node) => node.textContent?.includes('<Ada>'))
+	);
+	assert.ok(
+		descendants(root).some((node) => node.textContent === 'Bienvenue')
+	);
+	assert.ok(
+		descendants(root).some((node) =>
+			node.textContent?.includes('Préparer — À faire')
+		)
 	);
 	const receiptButton = descendants(root).find(
 		(node) => node.tag === 'button' && node.textContent?.startsWith('Reçu')

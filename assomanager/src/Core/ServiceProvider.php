@@ -19,6 +19,7 @@ use AssoManager\Database\Migrations\CreateFinanceTables;
 use AssoManager\Database\Migrations\CreateIntranetAndCommunication;
 use AssoManager\Database\Migrations\CreateMembershipTables;
 use AssoManager\Database\Migrations\CreateMembershipTypes;
+use AssoManager\Database\Migrations\CreateOrganizationJobsAndNotifications;
 use AssoManager\Events\DatabaseEventConsumptionStore;
 use AssoManager\Events\DatabaseEventRepository;
 use AssoManager\Events\EventConsumptionStoreInterface;
@@ -64,7 +65,7 @@ use LogicException;
  */
 final class ServiceProvider {
 	/** Latest registered schema migration. */
-	public const SCHEMA_VERSION = '202701010008_CreateIntranetAndCommunication';
+	public const SCHEMA_VERSION = '202701010009_CreateOrganizationJobsAndNotifications';
 
 	/**
 	 * Register Core service factories.
@@ -316,6 +317,7 @@ final class ServiceProvider {
 						'202701010006_CreateFinanceTables'     => new CreateFinanceTables( $wpdb ),
 						'202701010007_CreateEventsAndDocuments' => new CreateEventsAndDocuments( $wpdb ),
 						'202701010008_CreateIntranetAndCommunication' => new CreateIntranetAndCommunication( $wpdb ),
+						'202701010009_CreateOrganizationJobsAndNotifications' => new CreateOrganizationJobsAndNotifications( $wpdb ),
 					)
 				);
 			}

@@ -96,7 +96,7 @@ Ces contrats publics manquent et doivent être livrés et testés avant Premium 
 - enregistrement d'un paiement vérifié par un service système : le service actuel exige un utilisateur disposant de `asm_manage_payments` et n'accepte que espèces, chèque et virement ;
 - version publique du Core et accès aux services nécessaires, sans dépendance aux classes internes.
 
-L'abstraction de tâches de l'ADR 0011 n'est pas encore implémentée. `FeatureManagerInterface` et la licence sont à réaliser dans Premium.
+L'abstraction de tâches de l'ADR 0011 n'est pas encore implémentée. `FeatureManagerInterface` est un contrat public du Core ; Premium en fournit l'implémentation avec la licence.
 
 ## Critères d'acceptation
 

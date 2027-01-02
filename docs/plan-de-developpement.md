@@ -193,6 +193,7 @@ Toutes les routes sont relatives à `/wp-json/assomanager/v1`. Les droits abrég
 | `GET /payments/{id}/receipt` | Reçu simple du paiement confirmé, généré à la demande | Gérer paiements ou propriétaire |
 | `GET/PATCH /me/profile` | Consulter son profil ou modifier ses seules coordonnées | Propriétaire lié |
 | `GET /me/memberships`, `GET /me/dues` | Historique personnel, cotisations et paiements associés | Propriétaire lié |
+| `GET /me/dues/{id}` | Détail personnel d'une cotisation avec solde et paiements, notamment avant paiement | Propriétaire lié |
 | `POST /me/memberships/renew` | Demander un renouvellement : type actif et période proposée | Propriétaire lié |
 | `POST /members/import`, `GET /members/export` | Import CSV et export CSV des personnes | Créer / voir membres |
 

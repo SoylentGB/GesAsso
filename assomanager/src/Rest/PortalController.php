@@ -38,6 +38,7 @@ final class PortalController {
 		$this->route( '/me/profile', 'PATCH', 'updateProfile' );
 		$this->route( '/me/memberships', 'GET', 'memberships', $page );
 		$this->route( '/me/dues', 'GET', 'dues', $page );
+		$this->route( '/me/dues/(?P<id>\d+)', 'GET', 'due', $id );
 		$this->route( '/me/memberships/renew', 'POST', 'renew' );
 		$this->route( '/me/account-link', 'GET', 'pendingLinks' );
 		$this->route( '/members/(?P<id>\d+)/account-link', 'POST', 'accountLink', $id );
@@ -80,6 +81,11 @@ final class PortalController {
 
 	public function dues( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return $this->guard( fn(): WP_REST_Response => $this->paged( $this->portal->dues( (int) $request['page'], (int) $request['per_page'] ), (int) $request['per_page'] ) );
+	}
+
+	/** @return array<string, mixed>|WP_Error */
+	public function due( WP_REST_Request $request ): array|WP_Error {
+		return $this->guard( fn(): array => $this->portal->due( (int) $request['id'] ) );
 	}
 
 	public function renew( WP_REST_Request $request ): WP_REST_Response|WP_Error {

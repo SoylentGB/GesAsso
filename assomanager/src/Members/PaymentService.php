@@ -85,6 +85,29 @@ final class PaymentService implements VerifiedPaymentRecorderInterface {
 	}
 
 	/**
+	 * One due belonging to the currently linked person.
+	 *
+	 * @param int $id Due ID.
+	 * @return array<string, mixed>
+	 */
+	public function ownDue( int $id ): array {
+		$user = $this->access->user();
+		if ( $user <= 0 ) {
+			throw new MembersException( 'rest_not_logged_in', 401 );
+		}
+		$person = $this->people->findByUser( $user );
+		if ( null === $person ) {
+			throw new MembersException( 'asm_account_not_linked', 403 );
+		}
+		$due        = $this->payments->due( $id );
+		$membership = null === $due ? null : $this->memberships->membership( (int) $due['membership_id'] );
+		if ( null === $due || null === $membership || (int) $person['id'] !== (int) $membership['person_id'] ) {
+			throw MembersException::notFound();
+		}
+		return $this->presentDue( $due, true );
+	}
+
+	/**
 	 * Record a manual payment; never above the balance, idempotent by key.
 	 *
 	 * @param int          $due_id Due ID.

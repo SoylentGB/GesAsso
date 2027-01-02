@@ -7,6 +7,8 @@
 
 namespace AssoManager\Tests\Members;
 
+require_once dirname( __DIR__ ) . '/Rest/CoreControllerTest.php';
+
 use AssoManager\Audit\AuditLogger;
 use AssoManager\Audit\AuditTestState;
 use AssoManager\Database\Migrations\CreateAuditLogs;
@@ -23,8 +25,11 @@ use AssoManager\Members\PaymentService;
 use AssoManager\Members\PersonRepository;
 use AssoManager\Members\PortalService;
 use AssoManager\Members\Transaction;
+use AssoManager\Rest\PortalController;
+use AssoManager\Rest\RestTestState;
 use AssoManager\Security\AuthorizationServiceInterface;
 use PHPUnit\Framework\TestCase;
+use WP_REST_Request;
 use wpdb;
 
 use function AssoManager\Tests\database;
@@ -198,6 +203,40 @@ final class PortalTest extends TestCase {
 		self::assertSame( array( 1, 2000 ), array( count( $dues['items'] ), $dues['items'][0]['balance_cents'] ) );
 		$this->user = 0;
 		$this->expectError( 'rest_not_logged_in', 401, fn() => $this->portal->profile() );
+	}
+
+	public function test_due_detail_is_restricted_to_its_linked_owner_and_reflects_payments(): void {
+		[ , $ada ] = $this->member( 'Ada', 7 );
+		[ , $bob ] = $this->member( 'Bob', 8 );
+		$ada_due   = $this->memberships->get( $ada )['due']['id'];
+		$bob_due   = $this->memberships->get( $bob )['due']['id'];
+		$controller = new PortalController( $this->portal, $this->links );
+		RestTestState::$routes = array();
+		$controller->register();
+		$route = RestTestState::$routes['/me/dues/(?P<id>\d+)'][0];
+		self::assertSame( 'GET', $route['methods'] );
+		self::assertSame( 1, $route['args']['id']['minimum'] );
+		RestTestState::$user = 0;
+		self::assertSame( 401, ( $route['permission_callback'] )()->get_error_data()['status'] );
+		RestTestState::$user = 7;
+		self::assertTrue( ( $route['permission_callback'] )() );
+
+		$this->user = 7;
+		$request = new WP_REST_Request( array( 'id' => $ada_due ) );
+		$detail = ( $route['callback'] )( $request );
+		self::assertSame( array( $ada_due, 2000, 0, 2000, 'en_retard', array() ), array( $detail['id'], $detail['amount_cents'], $detail['paid_cents'], $detail['balance_cents'], $detail['status'], $detail['payments'] ) );
+		self::assertSame( 404, $controller->due( new WP_REST_Request( array( 'id' => $bob_due ) ) )->get_error_data()['status'] );
+		self::assertSame( 404, $controller->due( new WP_REST_Request( array( 'id' => 999999 ) ) )->get_error_data()['status'] );
+
+		$this->user = self::ADMIN;
+		$payment = $this->payments->record( $ada_due, array( 'amount_cents' => 500, 'method' => 'cheque', 'payment_date' => '2027-06-15', 'operation_key' => 'due-detail-payment' ) );
+		$this->user = 7;
+		$detail = $controller->due( $request );
+		self::assertSame( array( 500, 1500, $payment['id'] ), array( $detail['paid_cents'], $detail['balance_cents'], $detail['payments'][0]['id'] ) );
+		$this->user = 9;
+		self::assertSame( 403, $controller->due( $request )->get_error_data()['status'] );
+		$this->user = 0;
+		self::assertSame( 401, $controller->due( $request )->get_error_data()['status'] );
 	}
 
 	public function test_renewal_creates_an_undecided_request_and_refuses_overlaps(): void {

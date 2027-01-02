@@ -79,6 +79,11 @@ final class PortalService {
 		return $this->payments->duesFor( (int) $this->owner()['id'], $page, $per_page );
 	}
 
+	/** @return array<string, mixed> */
+	public function due( int $id ): array {
+		return $this->payments->ownDue( $id );
+	}
+
 	/**
 	 * Request a renewal.
 	 *

@@ -135,6 +135,9 @@ modifier ses coordonnées, consulter ses adhésions, cotisations et reçus, et
 demander un renouvellement. Le mot de passe reste géré par WordPress. Un compte
 non lié doit contacter l'association ; une liaison proposée doit être confirmée
 par le titulaire. Exclure les pages et réponses authentifiées des caches publics.
+L'API `GET /assomanager/v1/me/dues/{id}` permet au titulaire de consulter le
+montant, le solde, le statut et les paiements d'une cotisation avant règlement ;
+une cotisation absente ou appartenant à une autre personne renvoie une erreur 404.
 
 ## Développement et conventions
 
